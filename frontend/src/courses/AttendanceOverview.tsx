@@ -4,17 +4,24 @@ import attendanceArt from '../assets/attendance-calendar.png';
 import { formatIndiaDate, formatIndiaTime } from '../india-time';
 import { humanStatus, PageHeading, Pill } from './course-ui';
 import { OverviewBand, percent, TrendChart } from './DashboardVisuals';
-import { useOverviewData } from './useOverviewData';
 
 export type AttendanceLecture = {
   id: number; title: string; beginsAt: string; durationMinutes: number; status: string; courseId: number; courseTitle: string;
+  present?: number | null; absent?: number | null; unmarked?: number | null;
+  attendanceStatus?: string | null; courseCompleted?: boolean;
 };
 type AttendanceScope = 'admin' | 'student' | 'teacher';
-type Mark = { status: string };
 type Row = { lecture: AttendanceLecture; mark: string };
 const day = 86_400_000;
 const attendancePath = (scope: AttendanceScope, lecture: AttendanceLecture) =>
   `/${scope}/courses/${lecture.courseId}/live/${lecture.id}/attendance`;
+
+export function AttendanceSummary({ lecture }: { lecture: AttendanceLecture }) {
+  if (lecture.attendanceStatus) return <span>{humanStatus(lecture.attendanceStatus)}</span>;
+  if (lecture.present == null || lecture.absent == null || lecture.unmarked == null) return null;
+  if (!(lecture.present + lecture.absent + lecture.unmarked)) return null;
+  return <span>Present: {lecture.present} · Absent: {lecture.absent} · Unmarked: {lecture.unmarked}</span>;
+}
 
 export function AttendanceOverview({ lectures, scope }: { lectures: AttendanceLecture[]; scope: AttendanceScope }) {
   const [now, setNow] = useState(Date.now);
@@ -30,13 +37,8 @@ export function AttendanceOverview({ lectures, scope }: { lectures: AttendanceLe
   const [query, setQuery] = useState('');
   const student = scope === 'student';
   const courseChoices = Array.from(new Map(lectures.map(item => [item.courseId, item.courseTitle])));
-  const { data: progress } = useOverviewData<{ lessons: number; completed: number }>(
-    student ? courseChoices.map(([id]) => `/student/courses/${id}/progress`) : []);
-  const completed = new Set(courseChoices.filter(([id]) => {
-    const item = progress?.[`/student/courses/${id}/progress`];
-    return item && item.lessons > 0 && item.completed >= item.lessons;
-  }).map(([id]) => id));
-  const hasProgress = !!progress && Object.values(progress).every(item => item !== null);
+  const completed = new Set(lectures.filter(item => item.courseCompleted).map(item => item.courseId));
+  const hasProgress = lectures.every(item => typeof item.courseCompleted === 'boolean');
   const statusCounts: Record<string, number> = {
     'All courses': courseChoices.length, Ongoing: courseChoices.length - completed.size, Completed: completed.size,
   };
@@ -48,17 +50,13 @@ export function AttendanceOverview({ lectures, scope }: { lectures: AttendanceLe
     && (range === 'all' || Date.parse(item.beginsAt) >= now - Number(range) * day));
   const upcoming = matches.filter(item => item.status === 'SCHEDULED' && Date.parse(item.beginsAt) > now)
     .sort((a, b) => a.beginsAt.localeCompare(b.beginsAt));
-  const { data, retry } = useOverviewData<Mark[]>(student ? lectures.filter(item => Date.parse(item.beginsAt) <= now)
-    .map(item => attendancePath(scope, item)) : [], student ? 30_000 : undefined);
-  const rows: Row[] = past.map(lecture => {
-    const marks = data?.[attendancePath(scope, lecture)];
-    return { lecture, mark: !student ? (lecture.status === 'SCHEDULED' ? '' : lecture.status)
-      : marks === null ? 'UNAVAILABLE' : marks ? marks[0]?.status ?? 'UNMARKED' : 'LOADING' };
-  });
+  const rows: Row[] = past.map(lecture => ({ lecture, mark: student ? lecture.attendanceStatus ?? 'UNAVAILABLE'
+    : lecture.status === 'SCHEDULED' ? '' : lecture.status }));
   const present = rows.filter(row => row.mark === 'PRESENT').length;
   const absent = rows.filter(row => row.mark === 'ABSENT').length;
   const unmarked = rows.filter(row => row.mark === 'UNMARKED').length;
-  const complete = !!data && rows.every(row => row.mark !== 'UNAVAILABLE');
+  const total = present + absent + unmarked;
+  const complete = rows.every(row => row.mark !== 'UNAVAILABLE');
   const metrics = student ? [
     { icon: ChartColumn, label: 'Overall attendance', value: complete ? percent(present, present + absent) : null },
     { icon: CalendarCheck, label: 'Attended sessions', value: complete ? present : null },
@@ -79,18 +77,17 @@ export function AttendanceOverview({ lectures, scope }: { lectures: AttendanceLe
     group.set(key, counts);
   }
   const points = Array.from(group, ([label, counts]) => ({ label, value: Math.round(100 * counts.present / counts.total) }));
-  const validRows = student ? rows.filter(row => row.mark !== 'LOADING' && row.mark !== 'UNAVAILABLE') : rows;
   const sessionsToTarget = Math.max(0, 4 * absent - present);
 
   return <>
     <PageHeading title="Attendance" eyebrow={`${scope} workspace`}
       description={student ? 'Track your attendance, view trends, and stay on top of upcoming sessions.'
         : 'Review attendance and manage marks for your course sessions.'}>
-      {student && <button type="button" className="button-outline" disabled={!complete || !validRows.length}
-        onClick={() => exportAttendance(validRows)}><Download size={16} />Export report (CSV)</button>}
+      {student && <button type="button" className="button-outline" disabled={!complete || !rows.length}
+        onClick={() => exportAttendance(rows)}><Download size={16} />Export report (CSV)</button>}
     </PageHeading>
     <OverviewBand title="Attendance at a glance" artwork={attendanceArt}
-      description={lectures.length === 24 ? 'Showing the latest 24 sessions.' : 'A quick overview of your course sessions.'} metrics={metrics} />
+      description={lectures.length === 24 ? 'Showing 24 sessions on this page.' : 'A quick overview of your course sessions.'} metrics={metrics} />
     <div className="collection-toolbar attendance-toolbar">
       {student && <div role="group" aria-label="Course status" className="segmented-control">
         {Object.entries(statusCounts).map(([label, count]) => <button key={label} type="button"
@@ -112,21 +109,20 @@ export function AttendanceOverview({ lectures, scope }: { lectures: AttendanceLe
         <option value="all">All dates</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option>
       </select>
     </div>
-    {student && data && !complete && <p className="collection-status" role="status">Some marks could not be loaded.{' '}
-      <button type="button" className="button-outline" onClick={retry}>Retry</button></p>}
+    {student && !complete && <p role="status">Some attendance marks are unavailable.</p>}
     <div className={`attendance-insights${student ? '' : ' attendance-insights-staff'}`}>
       {student && <>
         <TrendChart title="Attendance trend" points={points} maximum={100} suffix="%" description="Attendance percentage over time"
           actions={<div className="segmented-control">{['30', '90'].map(days =>
             <button type="button" key={days} aria-pressed={range === days} onClick={() => setRange(days)}>{days} days</button>)}</div>}
-          empty={data ? 'No published marks in the selected sessions.' : 'Loading published attendance…'} />
+          empty="No published marks in the selected sessions." />
         <section className="workspace-panel attendance-distribution"><h2>Attendance breakdown</h2>
-          <div className="attendance-breakdown"><div className="analysis-ring" aria-hidden="true" style={{ background: present + absent
-            ? `conic-gradient(var(--chart-primary) ${present / (present + absent) * 100}%, var(--chart-secondary) 0)`
+          <div className="attendance-breakdown"><div className="analysis-ring" aria-hidden="true" style={{ background: total
+            ? `conic-gradient(var(--chart-primary) ${present / total * 100}%, var(--chart-warning) 0 ${(present + absent) / total * 100}%, var(--chart-neutral) 0)`
             : 'var(--chart-neutral)' }}><strong>{complete ? percent(present, present + absent) : '—'}</strong></div>
           <dl className="analysis-legend">
-            <div><dt><span data-tone="accent" />Attended</dt><dd>{complete ? present : '—'}</dd></div>
-            <div><dt><span data-tone="blush" />Missed</dt><dd>{complete ? absent : '—'}</dd></div>
+            <div><dt><span data-tone="accent" />Present</dt><dd>{complete ? present : '—'}</dd></div>
+            <div><dt><span data-tone="amber" />Absent</dt><dd>{complete ? absent : '—'}</dd></div>
             <div><dt><span data-tone="neutral" />Unmarked</dt><dd>{complete ? unmarked : '—'}</dd></div>
           </dl></div>
           <p className="attendance-explanation">{complete && present + absent > 0 ? <>
@@ -149,14 +145,14 @@ export function AttendanceOverview({ lectures, scope }: { lectures: AttendanceLe
       </section>
       {student && <section className="workspace-panel"><h2><Layers size={18} /> Course attendance</h2>
         <div className="table-scroll"><table className="workspace-table">
-          <thead><tr><th scope="col">Course</th><th scope="col">Attended</th><th scope="col">Missed</th><th scope="col">Total</th><th scope="col">Attendance</th></tr></thead>
+          <thead><tr><th scope="col">Course</th><th scope="col">Attended</th><th scope="col">Missed</th><th scope="col">Unmarked</th><th scope="col">Total</th><th scope="col">Attendance</th></tr></thead>
           <tbody>{courseChoices.filter(([id]) => rows.some(row => row.lecture.courseId === id)).map(([id, title]) => {
             const marks = rows.filter(row => row.lecture.courseId === id);
             const attended = marks.filter(row => row.mark === 'PRESENT').length;
             const missed = marks.filter(row => row.mark === 'ABSENT').length;
-            const loaded = !!data && marks.every(row => row.mark !== 'UNAVAILABLE');
+            const loaded = marks.every(row => row.mark !== 'UNAVAILABLE');
             return <tr key={id}><th scope="row"><a href={`/student/courses/${id}/live?view=attendance`}>{title}</a></th>
-              <td>{loaded ? attended : '—'}</td><td>{loaded ? missed : '—'}</td><td>{marks.length}</td><td>{loaded ? percent(attended, attended + missed) : '—'}
+              <td>{loaded ? attended : '—'}</td><td>{loaded ? missed : '—'}</td><td>{loaded ? marks.filter(row => row.mark === 'UNMARKED').length : '—'}</td><td>{marks.length}</td><td>{loaded ? percent(attended, attended + missed) : '—'}
                 {loaded && attended + missed > 0 && <meter aria-label={`Attendance for ${title}`} min={0} max={attended + missed}
                   value={attended} />}</td></tr>;
           })}</tbody>
@@ -172,6 +168,7 @@ function SessionRows({ rows, scope }: { rows: Row[]; scope: AttendanceScope }) {
     <span className="overview-icon" aria-hidden="true"><MonitorPlay size={18} /></span>
     <div><a href={attendancePath(scope, lecture)}>{lecture.title}</a>
       <span>{lecture.courseTitle} · <time dateTime={lecture.beginsAt}>{formatIndiaTime(lecture.beginsAt)}</time> · {lecture.durationMinutes} min</span>
+      {scope !== 'student' && <AttendanceSummary lecture={lecture} />}
     </div>
     {mark && <Pill tone={mark === 'PRESENT' ? 'positive' : mark === 'ABSENT' || mark === 'SCHEDULED' ? 'pending' : ''}>
       {humanStatus(mark)}

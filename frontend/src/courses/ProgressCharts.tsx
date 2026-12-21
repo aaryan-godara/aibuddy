@@ -10,6 +10,11 @@ type CourseProgress = {
   quizzesSubmitted: number;
   present: number;
   absent: number;
+  unmarked: number;
+  assignments: number;
+  submittedAssignments: number;
+  averageQuizPercent: number | null;
+  averageAssignmentPercent: number | null;
 };
 
 const progressPath = (course: string | number) => `/student/courses/${course}/progress`;
@@ -66,10 +71,17 @@ export function ProgressBar({ label, count, total, status }: {
   </div>;
 }
 
+function ScoreBar({ label, score, empty }: { label: string; score: number | null; empty: string }) {
+  return <div className="progress-bar">
+    <div><strong>{label}</strong><span>{score == null ? empty : Number(score.toFixed(1)) + '%'}</span></div>
+    {score != null && <meter aria-label={label} min={0} max={100} value={score} />}
+  </div>;
+}
+
 export function CourseProgressCharts({ course, courseTitle, refreshMs }: {
   course: string; courseTitle?: string; refreshMs?: number;
 }) {
-  return <Load<CourseProgress> endpoint={progressPath(course)} refreshMs={refreshMs}>{data =>
+  return <Load<CourseProgress> endpoint={progressPath(course)} refreshMs={refreshMs ?? 30_000}>{data =>
     <CourseProgressCard data={data} courseTitle={courseTitle} />
   }</Load>;
 }
@@ -86,10 +98,16 @@ export function CourseProgressCard({ data, courseTitle, retry }: {
       <div className="progress-grid">{data ? <>
         {data.lessons ? <ProgressBar label="Lesson progress" count={data.completed} total={data.lessons} status="completed" />
           : <p>No published lessons yet.</p>}
-        {data.quizzes ? <ProgressBar label="Quiz progress" count={data.quizzesSubmitted} total={data.quizzes} status="submitted" />
+        {data.quizzes ? <ScoreBar label="Quiz average" score={data.averageQuizPercent}
+            empty={data.quizzesSubmitted ? 'Pending Evaluation' : 'Not Attempted'} />
           : <p>No published quizzes yet.</p>}
-        {marked ? <ProgressBar label="Attendance" count={data.present} total={marked} status="marked present" />
-          : <p>No attendance marks published yet.</p>}
+        {data.assignments ? <ScoreBar label="Assignment average" score={data.averageAssignmentPercent}
+            empty={data.submittedAssignments ? 'Pending Evaluation' : 'Not Submitted'} />
+          : <p>No published assignments yet.</p>}
+        {data.quizzes > 0 && <ProgressBar label="Quizzes attempted" count={data.quizzesSubmitted} total={data.quizzes} />}
+        {data.assignments > 0 && <ProgressBar label="Assignments attempted" count={data.submittedAssignments} total={data.assignments} />}
+        {marked ? <ProgressBar label="Attendance" count={data.present} total={marked} status={data.unmarked ? `marked present · ${data.unmarked} unmarked` : 'marked present'} />
+          : <p>{data.unmarked ? `Attendance · Unmarked: ${data.unmarked}` : 'No attendance marks published yet.'}</p>}
       </> : data === null ? <div role="alert">
         Course progress is unavailable. {retry && <button type="button" onClick={retry}>Try again</button>}
       </div> : <p role="status">Loading course progress…</p>}</div>

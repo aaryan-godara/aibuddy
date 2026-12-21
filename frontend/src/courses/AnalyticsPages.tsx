@@ -26,17 +26,16 @@ type Analysis = {
 };
 type Slice = { label: string; count: number; tone: 'accent' | 'blush' | 'amber' | 'neutral' };
 const metricIcons = { 'Live lecture attendance': Radio, 'Recorded lesson completion': CirclePlay,
-  'Quiz submissions': SquareCheck, Assignments: ListChecks };
+  'Quiz average': SquareCheck, 'Assignment average': ListChecks };
 
-function MetricChart({ title, slices, empty, detail, href, markedOnly = false }: {
-  title: string; slices: Slice[]; empty: string; detail?: string; href: string; markedOnly?: boolean;
+function MetricChart({ title, slices, empty, detail, href, markedTotal }: {
+  title: string; slices: Slice[]; empty: string; detail?: string; href: string; markedTotal?: number;
 }) {
   const id = useId();
   const Icon = metricIcons[title as keyof typeof metricIcons];
-  const visibleSlices = markedOnly ? slices.slice(0, 2) : slices;
-  const total = visibleSlices.reduce((sum, slice) => sum + slice.count, 0);
+  const total = slices.reduce((sum, slice) => sum + slice.count, 0);
   let offset = 0;
-  const stops = total ? visibleSlices.map(({ tone, count }) => {
+  const stops = total ? slices.map(({ tone, count }) => {
     const start = offset / total * 100;
     offset += count;
     return `var(--analysis-${tone}) ${start}% ${offset / total * 100}%`;
@@ -45,14 +44,30 @@ function MetricChart({ title, slices, empty, detail, href, markedOnly = false }:
     <figcaption id={id}><a className="stretched-course-link" href={href}>{title}</a>
       {Icon && <Icon aria-hidden="true" size={17} />}</figcaption>
     {!total && <p className="muted">{empty}</p>}
-    {(total > 0 || slices.some(slice => slice.count > 0)) && <>
+    {(total > 0 || markedTotal !== undefined) && <>
       {total > 0 && <div className="analysis-ring" style={{ background: `conic-gradient(${stops})` }}>
-        <strong>{title === 'Course status' ? total.toLocaleString() : percent(slices[0].count, total)}</strong>
+        <strong>{title === 'Course status' ? total.toLocaleString() : markedTotal === 0 ? '—' : percent(slices[0].count, markedTotal ?? total)}</strong>
       </div>}
       <dl className="analysis-legend">{slices.map(({ label, count, tone }) => <div key={label}>
         <dt><span data-tone={tone} aria-hidden="true" />{label}</dt><dd>{count.toLocaleString()}</dd>
       </div>)}</dl>
       {detail && <p className="analysis-note">{detail}</p>}
+    </>}
+  </figure>;
+}
+
+function ScoreChart({ title, score, empty, href, note }: {
+  title: 'Quiz average' | 'Assignment average'; score: number | null; empty: string; href: string; note: string;
+}) {
+  const id = useId();
+  const Icon = metricIcons[title];
+  return <figure className="workspace-panel analysis-chart linked-panel" aria-labelledby={id}>
+    <figcaption id={id}><a className="stretched-course-link" href={href}>{title}</a><Icon aria-hidden="true" size={17} /></figcaption>
+    {score == null ? <p className="muted">{empty}</p> : <>
+      <div className="analysis-ring" style={{ background: `conic-gradient(var(--analysis-accent) ${score}%, var(--analysis-blush) 0)` }}>
+        <strong>{Number(score.toFixed(1))}%</strong>
+      </div>
+      <p className="analysis-note">{note}</p>
     </>}
   </figure>;
 }
@@ -65,25 +80,28 @@ function InsightCharts({ data, scope, course, lead }: { data: Analysis; scope: S
   return <><div className={`analysis-grid${lead ? ' analysis-grid-with-trend' : ''}`}>
     {lead}
     <MetricChart title="Live lecture attendance"
-      detail={m.present + m.absent > 0 ? `${Math.round(100 * m.present / (m.present + m.absent))}% of marked lectures attended` : undefined} href={course ? `${base}/live?view=attendance` : `/${scope}/attendance`} markedOnly empty="No attendance marks recorded." slices={[
+      detail={m.present + m.absent > 0 ? `${Math.round(100 * m.present / (m.present + m.absent))}% of marked lectures attended` : undefined} href={course ? `${base}/live?view=attendance` : `/${scope}/attendance`} markedTotal={m.present + m.absent} empty="No attendance marks recorded." slices={[
       { label: 'Present', count: m.present, tone: 'accent' },
       { label: 'Absent', count: m.absent, tone: 'amber' },
-      { label: 'Recorded as unmarked', count: m.unmarked, tone: 'neutral' },
+      { label: 'Unmarked', count: m.unmarked, tone: 'neutral' },
     ]} />
     <MetricChart title="Recorded lesson completion"
       detail={m.lessons > 0 ? `${Math.round(100 * m.completedLessons / m.lessons)}% of published videos completed` : undefined} href={base} empty="No published lessons for this roster." slices={[
       { label: 'Completed', count: m.completedLessons, tone: 'accent' },
       { label: 'Not completed', count: m.lessons - m.completedLessons, tone: 'blush' },
     ]} />
-    <MetricChart title="Quiz submissions" href={course ? `${work}#quizzes` : work} empty="No published quizzes for this roster."
-      detail={m.averageQuizPercent != null ? `Average best score: ${Math.round(m.averageQuizPercent)}%` : undefined} slices={[
-      { label: 'Submitted', count: m.submittedQuizzes, tone: 'accent' },
-      { label: 'Not submitted', count: m.quizzes - m.submittedQuizzes, tone: 'neutral' },
+    <ScoreChart title="Quiz average" href={course ? `${work}#quizzes` : work} score={m.averageQuizPercent}
+      empty={!m.quizzes ? 'No published quizzes for this roster.' : m.submittedQuizzes ? 'Pending Evaluation' : 'Not Attempted'}
+      note="Best submitted score per online quiz and released manual quiz grades." />
+    <ScoreChart title="Assignment average" href={course ? `${work}#assignments` : work} score={m.averageAssignmentPercent}
+      empty={!m.assignments ? 'No published assignments for this roster.' : m.submittedAssignments ? 'Pending Evaluation' : 'Not Submitted'}
+      note="Average of released grades only." />
+    <MetricChart title="Quizzes attempted" href={course ? `${work}#quizzes` : work} empty="No published quizzes for this roster." slices={[
+      { label: 'Attempted', count: m.submittedQuizzes, tone: 'accent' },
+      { label: 'Not attempted', count: m.quizzes - m.submittedQuizzes, tone: 'neutral' },
     ]} />
-    <MetricChart title="Assignments" href={course ? `${work}#assignments` : work} empty="No published assignments for this roster."
-      detail={m.averageAssignmentPercent != null ? `Average released score: ${Math.round(m.averageAssignmentPercent)}%` : undefined} slices={[
-      { label: 'Results released', count: m.releasedAssignments, tone: 'accent' },
-      { label: 'Submitted, results pending', count: m.submittedAssignments - m.releasedAssignments, tone: 'amber' },
+    <MetricChart title="Assignments attempted" href={course ? `${work}#assignments` : work} empty="No published assignments for this roster." slices={[
+      { label: 'Submitted', count: m.submittedAssignments, tone: 'accent' },
       { label: 'Not submitted', count: m.assignments - m.submittedAssignments, tone: 'neutral' },
     ]} />
   </div>

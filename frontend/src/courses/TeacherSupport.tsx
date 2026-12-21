@@ -1,5 +1,6 @@
 import { formatIndiaTime } from '../india-time';
 import { AuthForm } from '../identity/AuthForm';
+import { noticeUpdate } from './NotificationBell';
 import { post } from '../identity/api';
 import { Load, PageHeading, Paging, Pill } from './course-ui';
 
@@ -8,10 +9,13 @@ type Ticket = { id: number; teacher: string; subject: string; body: string; crea
 export function TeacherSupport({ admin }: { admin: boolean }) {
   const path = admin ? '/admin/support' : '/teacher/support';
   const before = new URLSearchParams(location.search).get('before') ?? '0';
+  const ticket = new URLSearchParams(location.search).get('ticket');
+  const query = ticket ? 'ticket=' + encodeURIComponent(ticket) : 'before=' + encodeURIComponent(before);
   return <>
     <PageHeading title={admin ? 'Teacher support inbox' : 'Contact admin'}
       description={admin ? 'Read and reply to private requests from teachers.' : 'Send a private request to the AI Buddy administration team.'} />
-    {!admin && <section className="workspace-panel edit-panel">
+    {ticket && <p><a href={path}>All requests</a></p>}
+    {!admin && !ticket && <section className="workspace-panel edit-panel">
       <AuthForm label="Send request" onSubmit={async fields => {
         await post(path, { subject: fields.get('subject'), body: fields.get('body') });
         location.assign(path);
@@ -20,9 +24,9 @@ export function TeacherSupport({ admin }: { admin: boolean }) {
         <label>Message<textarea name="body" maxLength={4000} required /></label>
       </AuthForm>
     </section>}
-    <Load<Ticket[]> endpoint={`${path}?before=${encodeURIComponent(before)}`}>{tickets => <section className="workspace-panel">
+    <Load<Ticket[]> endpoint={`${path}?${query}`} refreshEvent={noticeUpdate} refreshMs={30_000}>{tickets => <section className="workspace-panel">
       <h2>{admin ? 'Requests' : 'My requests'}</h2>
-      {!tickets.length ? <p>No requests on this page.</p> : <ul className="notice-list support-tickets">
+      {!tickets.length ? <p>No support requests available.</p> : <ul className="notice-list support-tickets">
         {tickets.map(item => <li key={item.id}>
           <header className="notice-heading"><strong>{item.subject}</strong><Pill>{item.reply ? 'Answered' : 'Awaiting reply'}</Pill></header>
           <p className="muted">{admin && `${item.teacher} · `}{formatIndiaTime(item.createdAt)}</p>

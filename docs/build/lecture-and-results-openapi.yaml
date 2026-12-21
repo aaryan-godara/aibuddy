@@ -1,0 +1,132 @@
+openapi: 3.1.0
+info:
+  title: AI Buddy lecture, support, verification and reporting changes
+  version: '30'
+  description: Additions to the workspace contract. Mutations require the session CSRF header. All times are instants.
+servers: [{url: /api/v1}]
+security: [{session: []}]
+paths:
+  /certificates/verify/image:
+    get:
+      security: []
+      parameters:
+        - {name: id, in: query, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: No-store rendering of the original certificate PDF, not an object URL
+          content: {image/png: {schema: {type: string, format: binary}}}
+        '404': {description: Malformed, absent, revoked or replaced certificate}
+        '503': {description: Certificate unavailable}
+  /{scope}/support:
+    parameters:
+      - {$ref: '#/components/parameters/staff'}
+    get:
+      parameters:
+        - {name: ticket, in: query, schema: {type: integer, minimum: 0}}
+        - {name: before, in: query, schema: {type: integer, minimum: 0}}
+      responses:
+        '200': {description: Up to 24 requests. A positive ticket selects a specific conversation. Teachers see only their own.}
+  /{scope}/attendance/lectures:
+    get:
+      parameters:
+        - {name: scope, in: path, required: true, schema: {enum: [student, teacher, admin]}}
+        - {name: course, in: query, schema: {type: integer, minimum: 0, default: 0}}
+        - {name: page, in: query, schema: {type: integer, minimum: 0, default: 0}}
+      responses:
+        '200': {description: Up to 24 non-cancelled sessions. Students get their attendanceStatus only. Staff get present, absent and unmarked counts.}
+  /student/courses/{course}/progress:
+    get:
+      parameters:
+        - {$ref: '#/components/parameters/course'}
+      responses:
+        '200':
+          description: Existing progress counters plus unmarked and actual grade averages
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  averageQuizPercent: {$ref: '#/components/schemas/percent'}
+                  averageAssignmentPercent: {$ref: '#/components/schemas/percent'}
+                  unmarked: {type: integer}
+                  assignments: {type: integer}
+                  submittedAssignments: {type: integer}
+  /{scope}/courses/{course}/live/slots:
+    get:
+      parameters:
+        - {$ref: '#/components/parameters/staff'}
+        - {$ref: '#/components/parameters/course'}
+        - {name: start, in: query, required: true, schema: {type: string, format: date-time}}
+        - {name: exclude, in: query, schema: {type: integer, default: 0}}
+      responses:
+        '200':
+          description: Occupied intervals within nine hours of start, across all hosts, advisory only
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    beginsAt: {type: string, format: date-time}
+                    durationMinutes: {type: integer}
+  /student/courses/{course}/live/{id}:
+    get:
+      parameters:
+        - {$ref: '#/components/parameters/course'}
+        - {$ref: '#/components/parameters/id'}
+      responses:
+        '200': {description: Enrolled student's lecture details including current status but no join URL}
+  /teacher/courses/{course}/live/{id}/manage:
+    get:
+      parameters:
+        - {$ref: '#/components/parameters/course'}
+        - {$ref: '#/components/parameters/id'}
+      responses:
+        '200': {description: Host-only lecture, teacherId, manualJoinUrl and revision}
+        '404': {description: Wrong host or unavailable course or lecture}
+  /{scope}/courses/{course}/live/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/staff'}
+      - {$ref: '#/components/parameters/course'}
+      - {$ref: '#/components/parameters/id'}
+      - {name: revision, in: query, description: Last observed revision for optimistic concurrency, schema: {type: integer}}
+    put:
+      requestBody:
+        required: true
+        description: Teacher sends the draft directly. Admin wraps it with the assigned teacherId.
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - {$ref: '#/components/schemas/draft'}
+                - type: object
+                  required: [teacherId, lecture]
+                  properties:
+                    teacherId: {type: integer}
+                    lecture: {$ref: '#/components/schemas/draft'}
+      responses:
+        '204': {description: Edited or rescheduled and student notifications queued}
+        '409': {description: Stale revision, locked timing or less than one hour between lectures}
+    delete:
+      responses:
+        '204': {description: Cancelled without deleting lecture history; student notices queued}
+        '409': {description: Stale revision or lecture already started}
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: AI_BUDDY_SESSION}
+  parameters:
+    course: {name: course, in: path, required: true, schema: {type: integer}}
+    id: {name: id, in: path, required: true, schema: {type: integer}}
+    staff: {name: scope, in: path, required: true, schema: {enum: [teacher, admin]}}
+  schemas:
+    percent: {type: [number, 'null'], minimum: 0, maximum: 100}
+    draft:
+      type: object
+      required: [title, description, beginsAt, durationMinutes]
+      properties:
+        title: {type: string, maxLength: 160}
+        description: {type: string, maxLength: 4000}
+        beginsAt: {type: string, format: date-time}
+        durationMinutes: {type: integer, minimum: 5, maximum: 480}
+        manualJoinUrl: {type: [string, 'null'], maxLength: 2048}

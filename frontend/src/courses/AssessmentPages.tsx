@@ -6,12 +6,12 @@ import { Load, PageHeading, Pill } from './course-ui';
 import type { Course } from './course-ui';
 import { CourseProgressCharts } from './ProgressCharts';
 
-type Quiz = { id: number; title: string; durationMinutes: number; maxAttempts: number; published: boolean; version: number };
+type Quiz = { bestPercent?: number | null; id: number; title: string; durationMinutes: number; maxAttempts: number; published: boolean; version: number };
 type Question = { prompt: string; options: string[]; correct: number; points: number };
 type QuizEditorData = { quiz: Quiz; questions: Question[] };
 type Attempt = { id: number; deadline: string; serverTime: string; submitted: boolean; timedOut: boolean; score: number | null; total: number;
   questions: { prompt: string; options: string[] }[]; answers: Record<number, number> };
-type Assignment = { id: number; title: string; instructions: string; dueAt: string | null; maxMarks: number;
+type Assignment = { scorePercent?: number | null; submitted?: boolean; id: number; title: string; instructions: string; dueAt: string | null; maxMarks: number;
   allowResubmission: boolean; published: boolean; kind: 'ASSIGNMENT' | 'QUIZ'; formUrl: string | null;
   hasAttachment: boolean; durationMinutes?: number | null };
 type Submission = { id: number; studentId: number; studentName: string | null; studentEmail: string | null;
@@ -59,7 +59,8 @@ function AssessmentSections({ base, scope, items, readOnly = false }: {
           <strong>{item.title}</strong> · {item.durationMinutes} min
           {scope !== 'student' ? <> · <Pill>{item.published ? 'Published' : 'Draft'}</Pill>{' '}
             <a href={`${base}/quizzes/${item.id}`}>{item.published ? 'View quiz' : 'Edit quiz'}</a></>
-            : <> · <a href={`${base}/quizzes/${item.id}`}>Open quiz</a></>}
+            : <> · {item.bestPercent == null ? 'Not Attempted' : `Best score: ${Number(item.bestPercent.toFixed(1))}%`}
+              {' · '}<a href={`${base}/quizzes/${item.id}`}>Open quiz</a></>}
         </li>)}</ul>}</Load>
       {manualQuizzes.map(item => <AssignmentCard key={item.id} item={item} endpoint={`${base}/assignments/${item.id}`} scope={scope} readOnly={readOnly} />)}
     </section>
@@ -208,15 +209,16 @@ function QuizFields({ path, data, admin, readOnly }: {
   </>;
 }
 
-type QuizStartDetails = { quiz: Quiz; latestAttempt: number | null; inProgress: boolean; attemptsUsed: number };
+type QuizStartDetails = { quiz: Quiz; latestAttempt: number | null; inProgress: boolean; attemptsUsed: number; bestPercent: number | null };
 
 export function StudentQuiz({ course, id }: { course: string; id: string }) {
   const base = `/student/courses/${course}`;
   const endpoint = `${base}/quizzes/${id}`;
-  return <Load<QuizStartDetails> endpoint={endpoint}>{({ quiz, latestAttempt, inProgress, attemptsUsed }) => <>
+  return <Load<QuizStartDetails> endpoint={endpoint}>{({ quiz, latestAttempt, inProgress, attemptsUsed, bestPercent }) => <>
     <PageHeading title={quiz.title}><a href={`${base}/assessments#quizzes`}>Back to quizzes</a></PageHeading>
     <section className="workspace-panel edit-panel">
       <h2>Time limit: {quiz.durationMinutes} {quiz.durationMinutes === 1 ? 'minute' : 'minutes'}</h2>
+      <p>Best score: {bestPercent == null ? inProgress ? 'In progress' : 'Not Attempted' : Number(bestPercent.toFixed(1)) + '%'}</p>
       <p>The timer begins when you select Start quiz. Saved answers are submitted automatically when time runs out.</p>
       {latestAttempt && <p><a href={`${base}/attempts/${latestAttempt}`}>
         {inProgress ? 'Resume quiz' : 'View latest result'}</a></p>}
@@ -303,7 +305,7 @@ function AttemptForm({ initial, endpoint, course }: { initial: Attempt; endpoint
     <section className="workspace-panel edit-panel">
       {item.submitted ? <div role="status">
         {item.timedOut && <p>Time expired. Your saved answers were submitted automatically.</p>}
-        <p>Score: {item.score} / {item.total}</p>
+        <p>Score: {item.score} / {item.total} {item.score != null && item.total > 0 && `(${Number((100 * item.score / item.total).toFixed(1))}%)`}</p>
       </div> : <>
         <p>{seconds ? `Time remaining: ${Math.floor(seconds / 60)}m ${seconds % 60}s`
           : 'Time is up. Retrieving your result…'}</p>
@@ -334,6 +336,8 @@ function AssignmentCard({ item, endpoint, scope, readOnly }: {
     <h3>{item.title}</h3>{item.instructions && <p className="course-description">{item.instructions}</p>}
     <p>{item.durationMinutes ? `Time limit: ${item.durationMinutes} min · `
       : item.dueAt ? `Due ${formatIndiaTime(item.dueAt)} · ` : ''}{item.maxMarks} marks</p>
+    {scope === 'student' && <p>{item.scorePercent != null ? `Score: ${Number(item.scorePercent.toFixed(1))}%`
+      : item.submitted ? 'Pending Evaluation' : item.kind === 'QUIZ' ? 'Not Attempted' : 'Not Submitted'}</p>}
     {!timed && item.hasAttachment && <PdfDownload endpoint={`${endpoint}/attachment`} label="Download question or instruction PDF" />}
     {item.formUrl && <p><a className="button-outline" href={item.formUrl} target="_blank" rel="noreferrer">Open Google Form</a></p>}
     {admin && <>
@@ -358,7 +362,7 @@ function AssignmentCard({ item, endpoint, scope, readOnly }: {
       {scope === 'student' && (timed ? <TimedManualQuiz item={item} endpoint={endpoint} />
         : <ManualAnswerForm endpoint={endpoint} form={!!item.formUrl} />)}
       <details><summary>{teacher ? 'Review submissions' : 'My submissions and feedback'}</summary>
-        <Load<Submission[]> endpoint={`${endpoint}/submissions`}>{(rows) => !rows.length ? <p>No submissions.</p>
+        <Load<Submission[]> endpoint={`${endpoint}/submissions`}>{(rows) => !rows.length ? <p>{teacher ? 'No submissions.' : item.kind === 'QUIZ' ? 'Not Attempted' : 'Not Submitted'}</p>
           : rows.map((row) => <SubmissionRow key={row.id} row={row} endpoint={`${endpoint}/submissions/${row.id}`}
             teacher={teacher} maxMarks={item.maxMarks} />)}</Load>
       </details>
@@ -470,7 +474,9 @@ function SubmissionRow({ row, endpoint, teacher, maxMarks }: {
   return <section className="workspace-panel edit-panel">
         <h4>{teacher ? `${row.studentName ?? 'Student'} · ` : ''}Version {row.number}</h4>
     {teacher && row.studentEmail && <p>{row.studentEmail}</p>}
-    <p>{row.released ? `Released: ${row.marks} / ${maxMarks}` : 'Feedback not released'}</p>
+    <p>{row.released && row.marks != null && maxMarks > 0
+        ? `Released: ${row.marks} / ${maxMarks} (${Number((100 * row.marks / maxMarks).toFixed(1))}%)`
+        : teacher && row.marks != null ? 'Feedback not released' : 'Pending Evaluation'}</p>
     {row.released && row.feedback && <p>{row.feedback}</p>}
     {row.timedOut ? <p>Time expired before a response was submitted.</p>
       : row.hasFile ? <PdfDownload label="Request download" endpoint={`${endpoint}/download`} />

@@ -34,7 +34,7 @@ public class AssignmentService {
                  Kind kind, @Size(max=2048) String formUrl,@Min(1) @Max(180) Integer durationMinutes) {}
     record Assignment(long id, String title, String instructions, Instant dueAt, int maxMarks,
                       boolean allowResubmission, boolean published, Kind kind, String formUrl, boolean hasAttachment,
-                      Integer durationMinutes) {}
+                      Integer durationMinutes, Double scorePercent, boolean submitted) {}
     record Grade(@Min(0) int marks, @NotNull @Size(max=4000) String feedback) {}
     record Submission(long id, long studentId, String studentName, String studentEmail, int number, Instant submittedAt, Integer marks,
                       String feedback, boolean released, boolean hasFile, boolean timedOut) {}
@@ -58,7 +58,20 @@ public class AssignmentService {
     List<Assignment> list(long course, long actor, boolean teacher) {
         if (teacher) access.staff(course,actor,false);
         else access.student(course,actor);
-        return list(course, teacher);
+        if (teacher) return list(course, true);
+        return db.sql("""
+                SELECT a.*,s.marks*100.0/NULLIF(a.max_marks,0) AS score_percent,
+                       EXISTS(SELECT 1 FROM assignment_submissions x
+                              WHERE x.assignment_id=a.id AND x.student_id=:student) AS submitted
+                FROM assignments a LEFT JOIN assignment_submissions s ON s.id=(
+                    SELECT latest.id FROM assignment_submissions latest
+                    WHERE latest.assignment_id=a.id AND latest.student_id=:student
+                      AND latest.released_at IS NOT NULL AND latest.marks IS NOT NULL
+                    ORDER BY latest.number DESC LIMIT 1)
+                WHERE a.course_id=:course AND a.published_at IS NOT NULL AND a.deleted_at IS NULL
+                ORDER BY a.id DESC LIMIT 100
+                """).param("course",course).param("student",actor).query((row,index) ->
+                assignment(row,false,row.getObject("score_percent",Double.class),row.getBoolean("submitted"))).list();
     }
 
     List<Assignment> list(long course, boolean teacher) {
@@ -250,13 +263,17 @@ public class AssignmentService {
     }
 
     private static Assignment assignment(ResultSet row, boolean showFormUrl) throws SQLException {
+        return assignment(row,showFormUrl,null,false);
+    }
+
+    private static Assignment assignment(ResultSet row, boolean showFormUrl, Double score, boolean submitted) throws SQLException {
         var due=row.getTimestamp("due_at");
         var duration=row.getObject("duration_minutes",Integer.class);
         return new Assignment(row.getLong("id"),row.getString("title"),
                 showFormUrl || duration==null ? row.getString("instructions") : "",
                 due==null ? null : due.toInstant(),row.getInt("max_marks"),row.getBoolean("allow_resubmission"),
                 row.getTimestamp("published_at") != null, Kind.valueOf(row.getString("assessment_kind")),
-                showFormUrl || duration==null ? row.getString("form_url") : null,row.getString("attachment_key") != null,duration);
+                showFormUrl || duration==null ? row.getString("form_url") : null,row.getString("attachment_key") != null,duration,score,submitted);
     }
 
     private int nextSubmission(Assignment item,long student) {

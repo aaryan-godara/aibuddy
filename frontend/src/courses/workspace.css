@@ -722,3 +722,7 @@
   .dashboard-metrics dt { font-size: .8rem; }
   .dashboard-metrics dd { font-size: 1.45rem; }
 }
+
+.identity-page.centered:has(.verified-certificate) { max-width: 72rem; }
+.verified-certificate { overflow-wrap: anywhere; }
+.verified-certificate img { display: block; width: 100%; height: auto; }

@@ -4,6 +4,7 @@ import java.sql.Types;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 /** Persists the inbox row and its delivery state together in the caller's transaction. */
@@ -20,8 +21,31 @@ public class CourseNotifications {
     static final String COURSE_AUDIENCE = "((" + STUDENT + ") OR (" + TEACHER + "))";
     private final JdbcClient db;
 
-    public CourseNotifications(JdbcClient db) {
+    record InboxChanged(long recipient, String eventKey) {}
+    private final ApplicationEventPublisher events;
+
+    public CourseNotifications(JdbcClient db, ApplicationEventPublisher events) {
         this.db = db;
+        this.events = events;
+    }
+
+    void changed(long recipient) {
+        events.publishEvent(new InboxChanged(recipient,null));
+    }
+
+    void support(long ticket, boolean reply) {
+        String event = (reply ? "support-reply:" : "support-request:") + ticket;
+        int count = db.sql("""
+                INSERT INTO user_notifications(user_id,kind,label,detail,target,event_key,email_available_at)
+                SELECT u.id,:kind,:label,t.subject,CONCAT('/',LOWER(u.role),'/support?ticket=',t.id),
+                       :event,CURRENT_TIMESTAMP(6)
+                FROM teacher_support_requests t JOIN users u ON
+                    ((:reply AND u.id=t.teacher_id AND u.role='TEACHER') OR (NOT :reply AND u.role='ADMIN'))
+                WHERE t.id=:ticket AND u.status='ACTIVE' AND u.deleted_at IS NULL
+                """).param("ticket",ticket).param("reply",reply).param("event",event)
+                .param("kind",reply ? "SUPPORT_REPLY" : "SUPPORT_REQUEST")
+                .param("label",reply ? "Admin replied to your support request" : "New teacher support request").update();
+        if (count > 0) events.publishEvent(new InboxChanged(0,event));
     }
 
     public void assigned(long course, long teacher) {
@@ -30,6 +54,7 @@ public class CourseNotifications {
                 VALUES (?,?,?,?,?,CURRENT_TIMESTAMP(6))
                 """).params(teacher,course,"TEACHER_ASSIGNED","You were assigned a course",
                 "/teacher/courses/" + course).update();
+        changed(teacher);
     }
 
     public void students(long course, String kind, String label, String detail, String path) {
@@ -73,7 +98,7 @@ public class CourseNotifications {
                 .param("course",course).param("kind",kind).param("label",label).param("path",path)
                 .param("detail",detail,Types.VARCHAR).param("event",event).param("message",message,Types.BIGINT);
         if (user != 0) write.param("user",user);
-        write.update();
+        if (write.update() > 0) events.publishEvent(new InboxChanged(0,event));
     }
 
     public void certificate(long student,long course,String id,String title,boolean revoked) {
@@ -86,6 +111,7 @@ public class CourseNotifications {
                 revoked ? "Certificate access revoked" : "Certificate issued",title,
                 "/student/courses/" + course + "/certificates",
                 "certificate:" + (revoked ? "revoked:" : "issued:") + id,student).update();
+        changed(student);
     }
 
     public void accessChanged(long user, String label, String detail, String path) {
@@ -94,6 +120,7 @@ public class CourseNotifications {
                 SELECT id,'USER_ACCESS_CHANGED',?,?,?,CURRENT_TIMESTAMP(6),IF(verified_at IS NULL,NULL,email)
                 FROM users WHERE id=?
                 """).params(label,detail,path,user).update();
+        changed(user);
     }
 
     public void courseAccessRevoked(long user,long course,String label) {
@@ -102,6 +129,7 @@ public class CourseNotifications {
                 SELECT u.id,'USER_ACCESS_CHANGED',?,c.title,'/contact',CURRENT_TIMESTAMP(6)
                 FROM users u JOIN courses c ON c.id=? WHERE u.id=? AND u.status='ACTIVE'
                 """).params(label,course,user).update();
+        changed(user);
     }
 
     void maintenance(String publication, String event, String kind, String label, String detail, String path) {
@@ -114,5 +142,6 @@ public class CourseNotifications {
                 ON DUPLICATE KEY UPDATE event_key=user_notifications.event_key
                 """).param("publication",publication).param("event",event).param("kind",kind).param("label",label)
                 .param("detail",detail).param("path",path).update();
+        changed(0);
     }
 }

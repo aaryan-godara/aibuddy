@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.aibuddy.lms.course.CourseAccess;
+import com.aibuddy.lms.course.LearningMetrics;
 import com.aibuddy.lms.community.CourseNotifications;
 
 @Service
@@ -33,10 +34,11 @@ public class LiveLectures {
                    int durationMinutes, String status, boolean zoomConnected, boolean joinConfigured) {}
     record Link(String url) {}
     record HostChoice(long id,String name) {}
-    record ManagedLecture(Lecture lecture, long teacherId, String manualJoinUrl) {}
+    record ManagedLecture(Lecture lecture, long teacherId, String manualJoinUrl, long revision) {}
+    record Slot(Instant beginsAt, int durationMinutes) {}
     record AdminDraft(@NotNull @Min(1) Long teacherId, @jakarta.validation.Valid @NotNull Draft lecture) {}
     record AttendanceLecture(long id, long courseId, String courseTitle, String title, Instant beginsAt,
-                             int durationMinutes, String status) {}
+                             int durationMinutes, String status, String attendanceStatus, boolean courseCompleted, Long present, Long absent, Long unmarked) {}
     record TeachingSchedule(long id, long courseId, String courseTitle, String title, Instant beginsAt, String status) {}
     private record Schedule(long id, long teacher, String meeting, String join, Instant begins, int minutes, String status) {}
     private final JdbcClient db;
@@ -59,7 +61,7 @@ public class LiveLectures {
     List<Lecture> list(long course, long actor, boolean teacher) {
         scope(course, actor, teacher);
         return db.sql("""
-                SELECT * FROM live_lectures WHERE course_id=? AND IF(?, teacher_id=?, status<>'CANCELLED')
+                SELECT * FROM live_lectures WHERE course_id=? AND (NOT ? OR teacher_id=?)
                 ORDER BY begins_at DESC,id DESC LIMIT 100
                 """).params(course, teacher, actor).query(LiveLectures::view).list();
     }
@@ -67,14 +69,14 @@ public class LiveLectures {
     List<TeachingSchedule> teachingSchedule(long teacher, long course, long before) {
         if (course != 0) access.teacher(course, teacher);
         return db.sql("""
-                SELECT l.id,l.course_id,c.title AS course_title,l.title,l.begins_at,l.status
+                SELECT l.id,l.course_id,c.title AS course_title,l.title,l.begins_at,l.duration_minutes,l.status
                 FROM live_lectures l JOIN courses c ON c.id=l.course_id AND c.status<>'ARCHIVED'
                 JOIN teacher_courses t ON t.course_id=c.id AND t.teacher_id=l.teacher_id AND t.revoked_at IS NULL
                 WHERE l.teacher_id=:teacher AND (:course=0 OR l.course_id=:course) AND (:before=0 OR l.id<:before)
                 ORDER BY l.id DESC LIMIT 50
                 """).param("teacher", teacher).param("course", course).param("before", before).query((row, index) -> new TeachingSchedule(
                 row.getLong("id"), row.getLong("course_id"), row.getString("course_title"), row.getString("title"),
-                row.getTimestamp("begins_at").toInstant(), row.getString("status"))).list();
+                row.getTimestamp("begins_at").toInstant(), state(row))).list();
     }
 
     Lecture teachingLecture(long course, long id, long teacher) {
@@ -98,21 +100,56 @@ public class LiveLectures {
                 .param(course).query(LiveLectures::view).list();
     }
 
-    List<AttendanceLecture> attendanceLectures(String scope, long actor) {
+    List<AttendanceLecture> attendanceLectures(String scope, long actor, int page, long course) {
+        if (course != 0) {
+            if ("admin".equals(scope)) access.staff(course,actor,false);
+            else scope(course,actor,"teacher".equals(scope));
+        }
         return db.sql("""
-                SELECT l.id,c.id AS course_id,c.title AS course_title,l.title,l.begins_at,l.duration_minutes,l.status
+                WITH lecture_page AS (
+                SELECT l.id,c.id AS course_id,c.title AS course_title,l.title,l.begins_at,l.duration_minutes,l.status,l.provider_event_at,
+                       CASE WHEN :scope='student' THEN
+                """ + LearningMetrics.ATTENDANCE + """
+                       END AS attendance_status
                 FROM live_lectures l JOIN courses c ON c.id=l.course_id
-                WHERE l.status<>'CANCELLED' AND c.status<>'ARCHIVED' AND (
+                LEFT JOIN attendance_records a ON :scope='student' AND a.lecture_id=l.id AND a.student_id=:actor
+                WHERE (:course=0 OR c.id=:course) AND l.status<>'CANCELLED' AND c.status<>'ARCHIVED' AND (
                     :scope='admin' OR (:scope='teacher' AND l.teacher_id=:actor AND EXISTS (
                         SELECT 1 FROM teacher_courses t WHERE t.course_id=c.id AND t.teacher_id=:actor AND t.revoked_at IS NULL
                     )) OR (:scope='student' AND c.status='PUBLISHED' AND EXISTS (
-                        SELECT 1 FROM enrollments e WHERE e.course_id=c.id AND e.student_id=:actor AND e.revoked_at IS NULL
+                        SELECT 1 FROM enrollments e JOIN users u ON u.id=e.student_id AND u.status='ACTIVE' AND u.role='STUDENT'
+                        WHERE e.course_id=c.id AND e.student_id=:actor AND e.revoked_at IS NULL
                     ))
                 )
-                ORDER BY l.begins_at DESC,l.id DESC LIMIT 24
-                """).param("scope", scope).param("actor", actor).query((row, index) -> new AttendanceLecture(
+                ORDER BY l.begins_at DESC,l.id DESC LIMIT 24 OFFSET :offset
+                ), completed_courses AS (
+                    SELECT l.course_id
+                    FROM (SELECT DISTINCT course_id FROM lecture_page WHERE :scope='student') shown
+                    JOIN lessons l ON l.course_id=shown.course_id AND l.kind='LESSON'
+                        AND l.deleted_at IS NULL AND l.published_at IS NOT NULL
+                    LEFT JOIN lesson_progress p ON p.lesson_id=l.id AND p.student_id=:actor
+                    GROUP BY l.course_id HAVING COUNT(*)=COUNT(p.completed_at)
+                ), staff_marks AS (
+                    SELECT l.id,
+                """ + LearningMetrics.ATTENDANCE + """
+                    AS mark FROM lecture_page l JOIN enrollments e ON e.course_id=l.course_id AND e.revoked_at IS NULL
+                    JOIN users u ON u.id=e.student_id AND u.status='ACTIVE' AND u.role='STUDENT'
+                    LEFT JOIN attendance_records a ON a.lecture_id=l.id AND a.student_id=e.student_id
+                    WHERE :scope<>'student'
+                ), breakdown AS (
+                    SELECT id,COUNT(IF(mark='PRESENT',1,NULL)) AS present,
+                           COUNT(IF(mark='ABSENT',1,NULL)) AS absent,COUNT(IF(mark='UNMARKED',1,NULL)) AS unmarked
+                    FROM staff_marks GROUP BY id
+                )
+                SELECT lp.*, cc.course_id IS NOT NULL AS course_completed,b.present,b.absent,b.unmarked FROM lecture_page lp
+                LEFT JOIN breakdown b ON b.id=lp.id
+                LEFT JOIN completed_courses cc ON cc.course_id=lp.course_id
+                ORDER BY lp.begins_at DESC,lp.id DESC
+                """).param("course",course).param("offset", 24L * page).param("scope", scope).param("actor", actor).query((row, index) -> new AttendanceLecture(
                 row.getLong("id"), row.getLong("course_id"), row.getString("course_title"), row.getString("title"),
-                row.getTimestamp("begins_at").toInstant(), row.getInt("duration_minutes"), row.getString("status"))).list();
+                row.getTimestamp("begins_at").toInstant(), row.getInt("duration_minutes"), state(row),
+                row.getString("attendance_status"),row.getBoolean("course_completed"),
+                row.getObject("present",Long.class),row.getObject("absent",Long.class),row.getObject("unmarked",Long.class))).list();
     }
 
     @Transactional
@@ -130,6 +167,7 @@ public class LiveLectures {
 
     private Lecture scheduleForTeacher(long course,long actor,Draft input) {
         validateSchedule(input);
+        checkGap(course,0,input);
         Instant start = input.beginsAt();
         String join = input.manualJoinUrl().strip();
         var key = new GeneratedKeyHolder();
@@ -158,44 +196,103 @@ public class LiveLectures {
         }
     }
 
-    ManagedLecture adminLecture(long course,long id,long actor) {
+    // Only expose occupied time ranges across hosts, never another teacher's lecture details.
+    List<Slot> slots(long course,long actor,Instant start,long exclude) {
         access.staff(course,actor,false);
-        return db.sql("SELECT * FROM live_lectures WHERE course_id=? AND id=?")
-                .params(course,id).query((row,index)->new ManagedLecture(view(row,index),row.getLong("teacher_id"),
-                        row.getString("zoom_meeting_id")==null ? row.getString("join_url") : null))
+        if (start.isBefore(Instant.now().minus(Duration.ofDays(1))) || start.isAfter(Instant.now().plus(Duration.ofDays(366)))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a future date within one year.");
+        }
+        return db.sql("""
+                SELECT begins_at,duration_minutes FROM live_lectures
+                WHERE course_id=? AND id<>? AND status<>'CANCELLED'
+                  AND begins_at BETWEEN TIMESTAMPADD(HOUR,-9,?) AND TIMESTAMPADD(HOUR,9,?)
+                """).params(course,exclude,Timestamp.from(start),Timestamp.from(start))
+                .query((row,index) -> new Slot(row.getTimestamp(1).toInstant(),row.getInt(2))).list();
+    }
+
+    // staff(...,true) locks the course before every mutation. Use a current read even
+    // when an earlier authorization check established a repeatable-read snapshot.
+    private void checkGap(long course,long exclude,Draft draft) {
+        Instant start = draft.beginsAt();
+        if (!db.sql("""
+                SELECT id FROM live_lectures
+                WHERE course_id=? AND id<>? AND status<>'CANCELLED'
+                  AND begins_at>? AND begins_at<?
+                  AND TIMESTAMPADD(MINUTE,duration_minutes+60,begins_at)>?
+                LIMIT 1 FOR UPDATE
+                """).params(course,exclude,Timestamp.from(start.minus(Duration.ofHours(9))),
+                        Timestamp.from(start.plus(Duration.ofMinutes(draft.durationMinutes()+60L))),
+                        Timestamp.from(start)).query(Long.class).list().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Another lecture is scheduled for this course. Leave at least one hour between lectures.");
+        }
+    }
+
+    ManagedLecture managed(long course,long id,long actor,boolean teacher,boolean lock) {
+        access.staff(course,actor,lock);
+        return db.sql("""
+                SELECT * FROM live_lectures WHERE course_id=? AND id=? AND (NOT ? OR teacher_id=?)
+                """ + (lock ? " FOR UPDATE" : ""))
+                .params(course,id,teacher,actor).query((row,index)->new ManagedLecture(view(row,index),row.getLong("teacher_id"),
+                        row.getString("zoom_meeting_id")==null ? row.getString("join_url") : null,row.getLong("revision")))
                 .optional().orElseThrow(LiveLectures::missing);
     }
 
-    @Transactional
-    public void adminEdit(long course,long id,long actor,AdminDraft input) {
-        access.staff(course,actor,true);
-        var existing = adminLecture(course,id,actor);
-        var draft = input.lecture();
-        if (existing.lecture().status().equals("CANCELLED")) throw missing();
-        if (existing.lecture().zoomConnected() || !existing.lecture().beginsAt().isAfter(Instant.now())
-                || !existing.lecture().status().equals("SCHEDULED")) {
-            db.sql("UPDATE live_lectures SET title=?,description=? WHERE course_id=? AND id=?")
-                    .params(draft.title().strip(),draft.description().strip(),course,id).update();
-            return;
+    private static void checkRevision(ManagedLecture item,Long revision) {
+        if (revision != null && item.revision()!=revision) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"This schedule has changed. Reload before continuing.");
         }
-        access.teacher(course,input.teacherId());
-        validateSchedule(draft);
-        db.sql("""
-                UPDATE live_lectures SET title=?,description=?,begins_at=?,duration_minutes=?,join_url=?,teacher_id=?
-                WHERE course_id=? AND id=? AND status='SCHEDULED' AND zoom_meeting_id IS NULL
-                """).params(draft.title().strip(),draft.description().strip(),Timestamp.from(draft.beginsAt()),
-                        draft.durationMinutes(),draft.manualJoinUrl().strip(),input.teacherId(),course,id).update();
+        if (item.lecture().status().equals("CANCELLED")) throw missing();
     }
 
     @Transactional
-    public void adminRemove(long course,long id,long actor) {
-        access.staff(course,actor,true);
-        int updated = db.sql("""
-                UPDATE live_lectures SET status='CANCELLED' WHERE course_id=? AND id=? AND status<>'CANCELLED'
-                """).params(course,id).update();
-        if (updated == 0) throw missing();
-        notifications.students(course,"LECTURE_CANCELLED","Live lecture removed",
-                "The lecture is no longer on the course schedule.","/live");
+    public void edit(long course,long id,long actor,boolean teacher,AdminDraft input,Long revision) {
+        var existing = managed(course,id,actor,teacher,true);
+        checkRevision(existing,revision);
+        var old = existing.lecture();
+        var draft = input.lecture();
+        long host = teacher ? actor : input.teacherId();
+        boolean moved = !old.beginsAt().equals(draft.beginsAt());
+        if (old.zoomConnected() || !old.status().equals("SCHEDULED")) {
+            if (moved || draft.durationMinutes()!=old.durationMinutes() || host!=existing.teacherId()
+                    || !java.util.Objects.equals(draft.manualJoinUrl(),existing.manualJoinUrl())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"Only the title and description can change for started or provider-managed lectures.");
+            }
+            db.sql("UPDATE live_lectures SET title=?,description=?,revision=revision+1 WHERE course_id=? AND id=?")
+                    .params(draft.title().strip(),draft.description().strip(),course,id).update();
+        } else {
+            access.teacher(course,host);
+            validateSchedule(draft);
+            checkGap(course,id,draft);
+            db.sql("""
+                    UPDATE live_lectures SET title=?,description=?,begins_at=?,duration_minutes=?,join_url=?,teacher_id=?,
+                        revision=revision+1 WHERE course_id=? AND id=?
+                    """).params(draft.title().strip(),draft.description().strip(),Timestamp.from(draft.beginsAt()),
+                            draft.durationMinutes(),draft.manualJoinUrl().strip(),host,course,id).update();
+        }
+        notifications.students(course,moved ? "LECTURE_RESCHEDULED" : "LECTURE_UPDATED",
+                moved ? "Live lecture rescheduled" : "Live lecture updated",
+                draft.title().strip() + "\n" + (moved ? "New time: " : "") + IndiaTime.DATE_TIME.format(draft.beginsAt())
+                        + ", " + draft.durationMinutes() + " minutes", "/live/" + id);
+    }
+
+    @Transactional
+    public void cancel(long course,long id,long actor,boolean teacher,Long revision) {
+        var existing = managed(course,id,actor,teacher,true);
+        checkRevision(existing,revision);
+        var old = existing.lecture();
+        if (!old.status().equals("SCHEDULED"))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Only upcoming lectures can be cancelled.");
+        db.sql("UPDATE live_lectures SET status='CANCELLED',revision=revision+1 WHERE course_id=? AND id=?")
+                .params(course,id).update();
+        notifications.students(course,"LECTURE_CANCELLED","Live lecture cancelled",
+                old.title() + "\n" + IndiaTime.DATE_TIME.format(old.beginsAt()),"/live/" + id);
+    }
+
+    Lecture studentLecture(long course,long id,long student) {
+        access.student(course,student);
+        return db.sql("SELECT * FROM live_lectures WHERE course_id=? AND id=?")
+                .params(course,id).query(LiveLectures::view).optional().orElseThrow(LiveLectures::missing);
     }
 
     private static boolean validMeetingLink(String url) {
@@ -255,7 +352,7 @@ public class LiveLectures {
         return db.sql("SELECT * FROM live_lectures WHERE course_id=? AND id=?").params(course, lecture)
                 .query((row, index) -> new Schedule(row.getLong("id"), row.getLong("teacher_id"),
                         row.getString("zoom_meeting_id"), row.getString("join_url"),
-                        row.getTimestamp("begins_at").toInstant(), row.getInt("duration_minutes"), row.getString("status")))
+                        row.getTimestamp("begins_at").toInstant(), row.getInt("duration_minutes"), state(row)))
                 .optional().orElseThrow(LiveLectures::missing);
     }
 
@@ -264,10 +361,19 @@ public class LiveLectures {
         else access.student(course, actor);
     }
 
+    private static String state(java.sql.ResultSet row) throws java.sql.SQLException {
+        String status = row.getString("status");
+        if ("CANCELLED".equals(status)) return status;
+        Instant now = Instant.now();
+        Instant starts = row.getTimestamp("begins_at").toInstant();
+        if ("ENDED".equals(status) || !now.isBefore(starts.plus(Duration.ofMinutes(row.getInt("duration_minutes"))))) return "COMPLETED";
+        return starts.isAfter(now) ? status : "ACTIVE";
+    }
+
     private static Lecture view(java.sql.ResultSet row, int index) throws java.sql.SQLException {
         return new Lecture(row.getLong("id"), row.getLong("course_id"), row.getString("title"),
                 row.getString("description"), row.getTimestamp("begins_at").toInstant(), row.getInt("duration_minutes"),
-                row.getString("status"), row.getString("zoom_meeting_id") != null, row.getString("join_url") != null);
+                state(row), row.getString("zoom_meeting_id") != null, row.getString("join_url") != null);
     }
 
     private static ResponseStatusException missing() {

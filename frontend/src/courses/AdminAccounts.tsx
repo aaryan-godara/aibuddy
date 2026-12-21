@@ -9,10 +9,10 @@ type Profile = { name: string; email: string; phone: string | null; contactEmail
 type Audit = { id: number; actorName: string; event: string; occurredAt: string };
 type Assignment = { id: number; name: string; status: string; assigned: boolean };
 
-export const accountStatus = new URLSearchParams(location.search).get('status') ?? '';
+export const accountStatus = () => new URLSearchParams(location.search).get('status') ?? '';
 
 export function AccountStatusFilter() {
-  return <label>Account status<select name="status" defaultValue={accountStatus}>
+  return <label>Account status<select name="status" defaultValue={accountStatus()}>
     <option value="">All accounts</option><option value="ACTIVE">Active</option>
     <option value="DISABLED">Disabled</option><option value="PENDING">Pending</option>
   </select></label>;

@@ -175,7 +175,7 @@
   .role-dashboard .dashboard-progress:has(.weekly-activity) {
     grid-template-columns: minmax(0,1.6fr) minmax(0,1fr); align-items: start;
   }
-  .role-dashboard .dashboard-progress .progress-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .role-dashboard .dashboard-progress .progress-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 .role-dashboard .dashboard-insights { margin-block: 0 .95rem; }
 .role-dashboard .dashboard-insights > .panel-heading { margin-bottom: .62rem; }
@@ -352,7 +352,7 @@
 .certificate-collection .collection-card-actions:has(.certificate-pdf) { display: grid; justify-items: start; }
 .certificate-collection .certificate-pdf { min-width: 0; height: min(68vh, 44rem); }
 
-.attendance-insights { --analysis-accent: var(--chart-primary); --analysis-blush: var(--chart-secondary); --analysis-neutral: var(--chart-neutral);
+.attendance-insights { --analysis-amber: var(--chart-warning); --analysis-accent: var(--chart-primary); --analysis-blush: var(--chart-secondary); --analysis-neutral: var(--chart-neutral);
   display: grid; grid-template-columns: minmax(0,1.65fr) minmax(0,.85fr) minmax(0,1fr); gap: .8rem; margin-block: 1rem; align-items: start; }
 .attendance-insights-staff { grid-template-columns: 1fr; }
 .attendance-details { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.25fr); align-items: start; gap: .9rem; margin-block: .9rem; }

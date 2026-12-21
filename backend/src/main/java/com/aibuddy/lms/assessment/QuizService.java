@@ -41,13 +41,13 @@ public class QuizService {
                  @Min(1) @Max(5) int maxAttempts, Instant opensAt, Instant closesAt,
                  @NotNull @Size(min=1,max=50) List<@NotNull @Valid Question> questions) {}
     record Summary(long id, String title, int durationMinutes, int maxAttempts, Instant opensAt, Instant closesAt,
-                   boolean published, long version) {}
+                   boolean published, long version, Double bestPercent) {}
     record Editor(Summary quiz, List<Question> questions) {}
     record Answer(@Min(0) int question, @Min(0) int option) {}
     record Attempt(long id, Instant startedAt, Instant deadline, Instant serverTime, boolean submitted,
                    boolean timedOut, Integer score, int total, List<Prompt> questions,
                    Map<Integer,Integer> answers) {}
-    record StartDetails(Summary quiz, Long latestAttempt, boolean inProgress, int attemptsUsed) {}
+    record StartDetails(Summary quiz, Long latestAttempt, boolean inProgress, int attemptsUsed, Double bestPercent) {}
     private record Stored(Summary quiz, List<Question> questions) {}
     private record Record(long id, long quiz, Instant startedAt, Instant deadline, Instant submittedAt,
                           boolean timedOut, Integer score) {}
@@ -69,12 +69,19 @@ public class QuizService {
     List<Summary> list(long course, long actor, boolean teach) {
         if (teach) access.staff(course, actor, false);
         else access.student(course, actor);
-        return list(course, teach);
+        if (teach) return list(course, true);
+        return db.sql("""
+                SELECT q.*,(SELECT MAX(a.score) FROM quiz_attempts a
+                    WHERE a.quiz_id=q.id AND a.student_id=? AND a.submitted_at IS NOT NULL)
+                    *100.0/NULLIF(COALESCE(q.max_points,JSON_LENGTH(q.questions)),0) AS best_percent
+                FROM quizzes q WHERE q.course_id=? AND q.published_at IS NOT NULL AND q.deleted_at IS NULL
+                ORDER BY q.id DESC LIMIT 100
+                """).params(actor,course).query((row,index) -> summary(row, row.getObject("best_percent",Double.class))).list();
     }
 
     List<Summary> list(long course, boolean teach) {
         return db.sql("SELECT * FROM quizzes WHERE course_id=? AND deleted_at IS NULL AND (? OR published_at IS NOT NULL) ORDER BY id DESC LIMIT 100")
-                .params(course, teach).query(QuizService::summary).list();
+                .params(course, teach).query((row,index) -> summary(row,null)).list();
     }
 
     Editor editor(long course, long quiz, long teacher) {
@@ -138,14 +145,16 @@ public class QuizService {
 
     StartDetails startDetails(long course, long id, long student) {
         access.student(course, student);
-        Summary summary = quiz(course, id, false).quiz();
+        Stored stored = quiz(course, id, false);
+        Summary summary = stored.quiz();
         if (!summary.published()) throw missing();
         return db.sql("""
-                SELECT id,number,submitted_at FROM quiz_attempts WHERE quiz_id=? AND student_id=?
+                SELECT id,number,submitted_at,MAX(IF(submitted_at IS NOT NULL,score,NULL)) OVER ()*100.0/NULLIF(?,0)
+                FROM quiz_attempts WHERE quiz_id=? AND student_id=?
                 ORDER BY number DESC LIMIT 1
-                """).params(id,student).query((row,index) -> new StartDetails(summary,row.getLong(1),
-                        row.getTimestamp(3)==null,row.getInt(2))).optional()
-                .orElse(new StartDetails(summary,null,false,0));
+                """).params(total(stored.questions()),id,student).query((row,index) -> new StartDetails(summary,row.getLong(1),
+                        row.getTimestamp(3)==null,row.getInt(2),row.getObject(4,Double.class))).optional()
+                .orElse(new StartDetails(summary,null,false,0,null));
     }
 
     @Transactional
@@ -256,15 +265,15 @@ public class QuizService {
 
     private Stored quiz(long course, long id, boolean lock) {
         return db.sql("SELECT * FROM quizzes WHERE id=? AND course_id=? AND deleted_at IS NULL" + (lock ? " FOR UPDATE" : ""))
-                .params(id,course).query((row,index) -> new Stored(summary(row,index), List.of(
+                .params(id,course).query((row,index) -> new Stored(summary(row,null), List.of(
                         json.readValue(row.getString("questions"), Question[].class))))
                 .optional().orElseThrow(QuizService::missing);
     }
 
-    private static Summary summary(ResultSet row, int index) throws SQLException {
+    private static Summary summary(ResultSet row, Double bestPercent) throws SQLException {
         return new Summary(row.getLong("id"),row.getString("title"),row.getInt("duration_minutes"),row.getInt("max_attempts"),
                 instant(row,"opens_at"),instant(row,"closes_at"),
-                row.getTimestamp("published_at")!=null,row.getLong("version"));
+                row.getTimestamp("published_at")!=null,row.getLong("version"),bestPercent);
     }
 
     private static Record row(ResultSet row, int index) throws SQLException {

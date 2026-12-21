@@ -1,0 +1,1 @@
+ALTER TABLE live_lectures ADD COLUMN revision BIGINT NOT NULL DEFAULT 0;

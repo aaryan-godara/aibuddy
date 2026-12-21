@@ -17,9 +17,8 @@ type Notice = { id: number; label: string; courseTitle: string; detail: string |
 type Answer = { id: number; answer: string; provider: 'AI' | 'LOCAL';
   citations: { lessonId: number; title: string; path: string }[] };
 
-const query = new URLSearchParams(location.search);
 function cursor(name: string) {
-  const value = query.get(name);
+  const value = new URLSearchParams(location.search).get(name);
   return value && /^\d+$/.test(value) ? value : '0';
 }
 
@@ -119,7 +118,7 @@ export function CourseMessages({ scope, course }: { scope: Scope; course: string
       keepDataOnRefreshError>{(messages) =>
       <section className="workspace-panel message-conversation">
         <h2>Private conversation</h2>
-        {query.get('from') !== 'notification' && before === '0' && messages.length > 0
+        {new URLSearchParams(location.search).get('from') !== 'notification' && before === '0' && messages.length > 0
           && <ConversationReceipt endpoint={`${path}/${peer}/read`} through={messages[0].id} />}
         <ConversationMessages messages={messages} peer={peer} latest={latest} />
         <Paging previous={before !== '0' ? `${path}?with=${peer}` : undefined}

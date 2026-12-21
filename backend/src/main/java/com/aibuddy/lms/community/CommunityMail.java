@@ -8,7 +8,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.mail.MailException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
@@ -32,7 +34,9 @@ class CommunityMail {
                   @Value("${ai-buddy.identity.from}") String from,
                   @Value("${ai-buddy.identity.web-origin}") URI origin) {
         this.db=db;
-        this.tx=tx;
+        // Avoid range locks on the due-time index while new inbox rows are inserted.
+        this.tx=new TransactionTemplate(tx.getTransactionManager(),tx);
+        this.tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         this.mail=mail;
         this.from=from;
         this.origin=origin;
@@ -41,14 +45,19 @@ class CommunityMail {
     @Scheduled(fixedDelay=1000)
     void poll() {
         for (int sent=0; sent<10; sent++) {
-            if (!Boolean.TRUE.equals(tx.execute(transaction -> {
-                var next = db.sql("""
-                        SELECT id FROM user_notifications WHERE email_available_at<=CURRENT_TIMESTAMP(6)
-                        ORDER BY email_available_at,id LIMIT 1 FOR UPDATE SKIP LOCKED
-                        """).query(Long.class).optional();
-                next.ifPresent(this::deliver);
-                return next.isPresent();
-            }))) return;
+            try {
+                if (!Boolean.TRUE.equals(tx.execute(transaction -> {
+                    var next = db.sql("""
+                            SELECT id FROM user_notifications WHERE email_available_at<=CURRENT_TIMESTAMP(6)
+                            ORDER BY email_available_at,id LIMIT 1 FOR UPDATE SKIP LOCKED
+                            """).query(Long.class).optional();
+                    next.ifPresent(this::deliver);
+                    return next.isPresent();
+                }))) return;
+            } catch (PessimisticLockingFailureException contention) {
+                LOG.warn("Notification queue lock contention; resuming on next poll");
+                return;
+            }
         }
     }
 
@@ -67,10 +76,13 @@ class CommunityMail {
                 .param(id).query((row,index) -> new Delivery(row.getString(1),row.getString(2),row.getString(3),
                         row.getString(4),row.getString(5).equals("MAINTENANCE_NOTICE")
                         ? "Scheduled Server Maintenance Notice" : row.getString(2),row.getString(6))).optional();
+        // Acquire the secondary-index write lock before making the external SMTP call.
+        // Rollback restores the due time; delivery failures below set a new retry time.
+        db.sql("UPDATE user_notifications SET email_available_at=NULL WHERE id=?").param(id).update();
         try {
             if (recipient.isPresent()) send(id,recipient.get());
             db.sql("""
-                    UPDATE user_notifications SET email_available_at=NULL,email_override=NULL,
+                    UPDATE user_notifications SET email_override=NULL,
                            email_sent_at=IF(?,CURRENT_TIMESTAMP(6),email_sent_at) WHERE id=?
                     """).params(recipient.isPresent(),id).update();
         } catch (MailException | MessagingException failure) {

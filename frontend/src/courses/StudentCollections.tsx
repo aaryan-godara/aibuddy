@@ -199,9 +199,9 @@ function CollectionGrid({ courses, kind, path, query, paged }: {
 
 function CertificateProgress({ eligibility }: { eligibility: Eligibility }) {
   const required = [eligibility.assignments, eligibility.quizzes, eligibility.videos, eligibility.liveAttendance]
-    .filter(item => item.required != null && item.required > 0 && item.total > 0);
+    .filter(item => item.required != null && item.required > 0 && (item.total > 0 || item.awaitingMarks));
   if (!required.length) return null;
-  const met = required.filter(item => item.completed * 100 >= item.total * item.required!).length;
+  const met = required.filter(item => !item.awaitingMarks && item.completed * 100 >= item.total * item.required!).length;
   return <div className="collection-progress">
     <meter aria-label="Certificate criteria met" min={0} max={required.length} value={met} />
     <strong>{met}/{required.length} criteria</strong>

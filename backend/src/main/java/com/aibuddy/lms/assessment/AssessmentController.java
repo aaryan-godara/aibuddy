@@ -3,7 +3,7 @@ package com.aibuddy.lms.assessment;
 import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
+import com.aibuddy.lms.course.LearningMetrics;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
@@ -266,36 +266,34 @@ class AssessmentController {
     }
 
     @GetMapping(S + "/progress")
-    Map<String, Long> progress(@PathVariable long course,@AuthenticationPrincipal SessionIdentity actor) {
+    Progress progress(@PathVariable long course,@AuthenticationPrincipal SessionIdentity actor) {
         access.student(course,actor.id());
         return db.sql("""
                 WITH lesson_totals AS (
                     SELECT COUNT(*) AS lessons, COUNT(p.completed_at) AS completed
                     FROM lessons l LEFT JOIN lesson_progress p ON p.lesson_id=l.id AND p.student_id=:student
                     WHERE l.course_id=:course AND l.kind='LESSON' AND l.deleted_at IS NULL AND l.published_at IS NOT NULL
-                ), quiz_totals AS (
-                    SELECT COUNT(*) AS quizzes,
-                        COUNT(CASE WHEN submitted THEN 1 END) AS quizzes_submitted
-                    FROM (
-                        SELECT EXISTS (
-                            SELECT 1 FROM quiz_attempts a WHERE a.quiz_id=q.id AND a.student_id=:student
-                              AND a.submitted_at IS NOT NULL
-                        ) AS submitted FROM quizzes q WHERE q.course_id=:course AND q.published_at IS NOT NULL AND q.deleted_at IS NULL
-                        UNION ALL
-                        SELECT EXISTS (SELECT 1 FROM assignment_submissions s
-                            WHERE s.assignment_id=m.id AND s.student_id=:student)
-                        FROM assignments m WHERE m.course_id=:course AND m.published_at IS NOT NULL AND m.deleted_at IS NULL AND m.assessment_kind='QUIZ'
-                    ) quiz_status
-                ), attendance_totals AS (
-                    SELECT COUNT(CASE WHEN a.status='PRESENT' THEN 1 END) AS present_count,
-                        COUNT(CASE WHEN a.status='ABSENT' THEN 1 END) AS absent_count
-                    FROM live_lectures l JOIN attendance_records a ON a.lecture_id=l.id AND a.student_id=:student
+                ), roster AS (SELECT :student AS student_id,:course AS course_id),
+                """ + LearningMetrics.GRADES + "," + LearningMetrics.TOTALS + """
+                , statuses AS (
+                    SELECT
+                """ + LearningMetrics.ATTENDANCE + """
+                    AS mark FROM live_lectures l LEFT JOIN attendance_records a ON a.lecture_id=l.id AND a.student_id=:student
                     WHERE l.course_id=:course AND l.status<>'CANCELLED'
+                ), attendance_totals AS (
+                    SELECT COUNT(IF(mark='PRESENT',1,NULL)) AS present_count,
+                           COUNT(IF(mark='ABSENT',1,NULL)) AS absent_count,
+                           COUNT(IF(mark='UNMARKED',1,NULL)) AS unmarked_count FROM statuses
                 )
-                SELECT * FROM lesson_totals CROSS JOIN quiz_totals CROSS JOIN attendance_totals
+                SELECT * FROM lesson_totals CROSS JOIN performance CROSS JOIN attendance_totals
                 """).param("student",actor.id()).param("course",course).query((row,index) ->
-                Map.of("lessons",row.getLong("lessons"),"completed",row.getLong("completed"),
-                       "quizzes",row.getLong("quizzes"),"quizzesSubmitted",row.getLong("quizzes_submitted"),
-                       "present",row.getLong("present_count"),"absent",row.getLong("absent_count"))).single();
+                new Progress(row.getLong("lessons"),row.getLong("completed"),row.getLong("quizzes"),
+                        row.getLong("submitted_quizzes"),row.getLong("present_count"),row.getLong("absent_count"),
+                        row.getLong("unmarked_count"),row.getLong("assignments"),row.getLong("submitted_assignments"),
+                        row.getObject("average_quiz_percent",Double.class),row.getObject("average_assignment_percent",Double.class))).single();
     }
+
+    record Progress(long lessons,long completed,long quizzes,long quizzesSubmitted,long present,long absent,
+                    long unmarked,long assignments,long submittedAssignments,Double averageQuizPercent,
+                    Double averageAssignmentPercent) {}
 }

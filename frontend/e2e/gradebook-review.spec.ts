@@ -45,13 +45,13 @@ test('attendance separates recent lectures from courses and gradebook shows the 
   await expect(page.getByRole('heading', { name: 'Recent lectures' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Courses' }).getByRole('link', { name: course.title })).toBeVisible();
   await page.route('**/api/v1/teacher/courses/8/gradebook?*', route => route.fulfill({ json: [{
-    studentId: 7, studentName: 'Graded student', assignmentAveragePercent: 75, quizAveragePercent: 62.5,
+    quizzesAttempted: 2, quizzes: 3, assignmentsAttempted: 1, assignments: 2, studentId: 7, studentName: 'Graded student', assignmentAveragePercent: 75, quizAveragePercent: 62.5,
     liveAttendancePercent: 100, videoCompletionPercent: 0,
   }, {
-    studentId: 9, studentName: 'Not graded', assignmentAveragePercent: null, quizAveragePercent: null,
+    quizzesAttempted: 0, quizzes: 3, assignmentsAttempted: 0, assignments: 2, studentId: 9, studentName: 'Not graded', assignmentAveragePercent: null, quizAveragePercent: null,
     liveAttendancePercent: null, videoCompletionPercent: null,
   }] }));
   await page.goto('/teacher/courses/8/gradebook');
-  await expect(page.getByRole('row', { name: /Graded student/ }).getByRole('cell')).toHaveText(['75%', '62.5%', '100%', '0%']);
-  await expect(page.getByRole('row', { name: /Not graded/ }).getByRole('cell')).toHaveText(['—', '—', '—', '—']);
+  await expect(page.getByRole('row', { name: /Graded student/ }).getByRole('cell')).toHaveText(['75%', '62.5%', '100%', '0%', '2 / 3', '1 / 2']);
+  await expect(page.getByRole('row', { name: /Not graded/ }).getByRole('cell')).toHaveText(['Not Submitted', 'Not Attempted', '—', '—', '0 / 3', '0 / 2']);
 });

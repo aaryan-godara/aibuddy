@@ -7,7 +7,7 @@ import { certificateCriteria, humanStatus, Load, PageHeading, Paging, Pill } fro
 import { CertificateSignature, saveSignature, signatureImage } from './CertificateSignature';
 
 export type Certificate = { id: string; courseTitle: string; issuedAt: string; revoked: boolean; replacesId?: string | null };
-type Result = { completed: number; total: number; required: number | null };
+type Result = { awaitingMarks?: boolean; completed: number; total: number; required: number | null };
 type Status = 'NOT_ELIGIBLE' | 'ELIGIBLE' | 'ISSUED' | 'REVOKED';
 export type Eligibility = Record<keyof typeof certificateCriteria, Result> & {
   certificateId?: string | null; meetsCriteria?: boolean;
@@ -19,31 +19,64 @@ type Learning = { studentName: string; eligibility: Eligibility; attendance: Act
 const statuses: Record<Status, string> = {
   NOT_ELIGIBLE: 'Not Eligible', ELIGIBLE: 'Eligible – Pending Issuance', ISSUED: 'Issued', REVOKED: 'Revoked',
 };
-type Points = { studentId: number; studentName: string; assignmentMarks: number; assignmentMax: number;
+type Points = { quizzesAttempted: number; quizzes: number; assignmentsAttempted: number; assignments: number; studentId: number; studentName: string; assignmentMarks: number; assignmentMax: number;
   quizMarks: number; quizMax: number; assignmentAveragePercent: number | null; quizAveragePercent: number | null;
-  liveAttendancePercent: number | null; videoCompletionPercent: number | null };
+  unmarked: number; assignmentSubmitted: boolean; quizSubmitted: boolean; liveAttendancePercent: number | null; videoCompletionPercent: number | null };
 
 export function PublicCertificate() {
-  const id = new URLSearchParams(location.search).get('id') ?? '';
-  const validLink = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id);
+  const ids = new URLSearchParams(location.search).getAll('id');
+  const id = ids[0]?.toLowerCase() ?? '';
+  const validLink = ids.length === 1 && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/.test(id);
   const [result, setResult] = useState<Certificate | 'invalid' | 'unavailable'>();
+  const [image, setImage] = useState('');
   useEffect(() => {
     if (!validLink) return;
     let active = true;
-    void get<Certificate>(`/certificates/verify?id=${encodeURIComponent(id)}`).then(certificate => {
-      if (active) setResult(certificate.revoked ? 'invalid' : certificate);
-    }).catch((error: unknown) => {
-      if (active) setResult(error instanceof ApiError && [400, 404].includes(error.status) ? 'invalid' : 'unavailable');
-    });
-    return () => { active = false; };
+    let checking = false;
+    let url = '';
+    async function verify() {
+      if (document.hidden || checking || !active) return;
+      checking = true;
+      try {
+        const certificate = await get<Certificate>('/certificates/verify?id=' + id);
+        if (!active) return;
+        if (certificate.revoked || certificate.id !== id) return setResult('invalid');
+        if (!url) {
+          const response = await fetch('/api/v1/certificates/verify/image?id=' + id, { cache: 'no-store' });
+          if (!response.ok) throw new ApiError(response.status);
+          const blob = await response.blob();
+          if (!active || url) return;
+          url = URL.createObjectURL(blob);
+          setImage(url);
+        }
+        setResult(certificate);
+      } catch (error) {
+        if (active) setResult(error instanceof ApiError && [400, 404].includes(error.status) ? 'invalid' : 'unavailable');
+      } finally {
+        checking = false;
+      }
+    }
+    void verify();
+    const timer = window.setInterval(verify, 30_000);
+    window.addEventListener('pageshow', verify);
+    document.addEventListener('visibilitychange', verify);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener('pageshow', verify);
+      document.removeEventListener('visibilitychange', verify);
+      if (url) URL.revokeObjectURL(url);
+    };
   }, [id, validLink]);
   return <IdentityLayout title="Certificate verification" intro="Scan or open the QR code on an AI Buddy certificate to verify it automatically." centered>
-    {!id ? <p>Open the QR code printed on your certificate.</p>
-      : !validLink || result === 'invalid' ? <p role="alert">This certificate is invalid or has been revoked.</p>
+    {!ids.length ? <p>Open the QR code printed on your certificate.</p>
+      : !validLink || result === 'invalid' ? <p role="alert">Invalid Certificate</p>
       : result === 'unavailable' ? <p role="alert">Verification is temporarily unavailable. Open the QR code again to retry.</p>
       : !result ? <p role="status">Checking certificate…</p>
-      : <div role="status"><Pill tone="positive">Valid certificate</Pill>
+      : <div className="verified-certificate" role="status"><Pill tone="positive">Valid certificate</Pill>
         <h2>{result.courseTitle}</h2><p>Issued {formatIndiaDate(result.issuedAt)}</p>
+        <img src={image} alt={'Original signed certificate for ' + result.courseTitle} onError={() => setResult('unavailable')} />
+        <p>Certificate ID: {result.id}</p>
       </div>}
   </IdentityLayout>;
 }
@@ -61,10 +94,14 @@ export function Gradebook({ course, scope }: { course: string; scope: 'teacher' 
         {!rows.length ? <p>No enrolled students on this page.</p> : <table className="workspace-table">
           <thead><tr><th scope="col">Student</th><th scope="col">Assignment average</th>
             <th scope="col">Quiz average</th><th scope="col">Live lecture attendance</th>
-            <th scope="col">Course video completion</th></tr></thead>
+            <th scope="col">Course video completion</th><th scope="col">Quizzes attempted</th><th scope="col">Assignments attempted</th></tr></thead>
           <tbody>{rows.map(row => <tr key={row.studentId}><th scope="row">{row.studentName}</th>
-            <td>{gradePercent(row.assignmentAveragePercent)}</td><td>{gradePercent(row.quizAveragePercent)}</td>
-            <td>{gradePercent(row.liveAttendancePercent)}</td><td>{gradePercent(row.videoCompletionPercent)}</td>
+            <td>{row.assignmentAveragePercent == null ? row.assignmentSubmitted ? 'Pending Evaluation' : 'Not Submitted'
+              : gradePercent(row.assignmentAveragePercent)}</td>
+            <td>{row.quizAveragePercent == null ? row.quizSubmitted ? 'Pending Evaluation' : 'Not Attempted'
+              : gradePercent(row.quizAveragePercent)}</td>
+            <td>{gradePercent(row.liveAttendancePercent)}{!!row.unmarked && <small> · Unmarked: {row.unmarked}</small>}</td><td>{gradePercent(row.videoCompletionPercent)}</td>
+            <td>{row.quizzesAttempted} / {row.quizzes}</td><td>{row.assignmentsAttempted} / {row.assignments}</td>
           </tr>)}</tbody>
         </table>}
       </div>
@@ -195,6 +232,7 @@ function CriteriaResults({ result }: { result: Eligibility }) {
     .map(([key, label]) => {
       const { completed, total, required } = result[key];
       return <div key={key}><dt>{label}</dt><dd>{required == null ? 'Not configured'
+        : result[key].awaitingMarks ? 'Awaiting attendance marks'
         : total === 0 ? 'Not applicable – no matching content'
           : `${percentage(completed, total)} (${completed}/${total}); required ${required}%`}</dd></div>;
     })}</dl>

@@ -48,6 +48,38 @@ class LiveController {
         return lectures.schedule(course, teacher.id(), input);
     }
 
+    @GetMapping({TEACHER + "/slots", "/admin/courses/{course}/live/slots"})
+    List<LiveLectures.Slot> slots(@PathVariable long course,@AuthenticationPrincipal SessionIdentity actor,
+                                  @RequestParam java.time.Instant start,@RequestParam(defaultValue="0") long exclude) {
+        return lectures.slots(course,actor.id(),start,exclude);
+    }
+
+    @GetMapping(TEACHER + "/{id}/manage")
+    LiveLectures.ManagedLecture manage(@PathVariable long course,@PathVariable long id,
+                                        @AuthenticationPrincipal SessionIdentity teacher) {
+        return lectures.managed(course,id,teacher.id(),true,false);
+    }
+
+    @PutMapping(TEACHER + "/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void edit(@PathVariable long course,@PathVariable long id,@AuthenticationPrincipal SessionIdentity teacher,
+              @Valid @RequestBody LiveLectures.Draft input,@RequestParam(required=false) Long revision) {
+        lectures.edit(course,id,teacher.id(),true,new LiveLectures.AdminDraft(teacher.id(),input),revision);
+    }
+
+    @DeleteMapping(TEACHER + "/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void cancel(@PathVariable long course,@PathVariable long id,@AuthenticationPrincipal SessionIdentity teacher,
+                @RequestParam(required=false) Long revision) {
+        lectures.cancel(course,id,teacher.id(),true,revision);
+    }
+
+    @GetMapping(STUDENT + "/{id}")
+    LiveLectures.Lecture details(@PathVariable long course,@PathVariable long id,
+                                 @AuthenticationPrincipal SessionIdentity student) {
+        return lectures.studentLecture(course,id,student.id());
+    }
+
     @GetMapping(STUDENT)
     List<LiveLectures.Lecture> learning(@PathVariable long course, @AuthenticationPrincipal SessionIdentity student) {
         return lectures.list(course, student.id(), false);
@@ -62,20 +94,21 @@ class LiveController {
     @GetMapping("/admin/courses/{course}/live/{id}")
     LiveLectures.ManagedLecture adminLecture(@PathVariable long course,@PathVariable long id,
                                               @AuthenticationPrincipal SessionIdentity admin) {
-        return lectures.adminLecture(course,id,admin.id());
+        return lectures.managed(course,id,admin.id(),false,false);
     }
 
     @PutMapping("/admin/courses/{course}/live/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void adminEdit(@PathVariable long course,@PathVariable long id,@AuthenticationPrincipal SessionIdentity admin,
-                   @Valid @RequestBody LiveLectures.AdminDraft input) {
-        lectures.adminEdit(course,id,admin.id(),input);
+                   @Valid @RequestBody LiveLectures.AdminDraft input, @RequestParam(required=false) Long revision) {
+        lectures.edit(course,id,admin.id(),false,input,revision);
     }
 
     @DeleteMapping("/admin/courses/{course}/live/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void adminRemove(@PathVariable long course,@PathVariable long id,@AuthenticationPrincipal SessionIdentity admin) {
-        lectures.adminRemove(course,id,admin.id());
+    void adminRemove(@PathVariable long course,@PathVariable long id,@AuthenticationPrincipal SessionIdentity admin,
+                     @RequestParam(required=false) Long revision) {
+        lectures.cancel(course,id,admin.id(),false,revision);
     }
 
     @GetMapping("/admin/courses/{course}/live")
@@ -90,8 +123,10 @@ class LiveController {
 
     @GetMapping("/{scope:student|teacher|admin}/attendance/lectures")
     List<LiveLectures.AttendanceLecture> attendanceLectures(@PathVariable String scope,
-                                                          @AuthenticationPrincipal SessionIdentity actor) {
-        return lectures.attendanceLectures(scope, actor.id());
+                                                          @AuthenticationPrincipal SessionIdentity actor,
+                                                          @RequestParam(defaultValue="0") @jakarta.validation.constraints.Min(0) int page,
+                                                          @RequestParam(defaultValue="0") @jakarta.validation.constraints.Min(0) long course) {
+        return lectures.attendanceLectures(scope, actor.id(), page, course);
     }
 
     @PostMapping(TEACHER + "/{id}/host")

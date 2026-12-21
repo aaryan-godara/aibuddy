@@ -190,7 +190,7 @@ class CommunityService {
     public void readConversation(long course,long actor,boolean teacher,long peer,long through) {
         course(course,actor,teacher);
         course(course,peer,!teacher);
-        db.sql("""
+        int changed = db.sql("""
                 UPDATE user_notifications n
                 JOIN course_messages seen ON seen.id=:through AND seen.course_id=n.course_id
                     AND ((seen.sender_id=:peer AND seen.recipient_id=:actor)
@@ -203,6 +203,7 @@ class CommunityService {
                         AND n.target=:target))
                 """).param("through",through).param("peer",peer).param("actor",actor).param("course",course)
                 .param("target",prefix(teacher,course)+"/messages?with="+peer).update();
+        if (changed > 0) notifications.changed(actor);
     }
 
     @Transactional
@@ -278,6 +279,7 @@ class CommunityService {
     public void read(long user,long id,boolean read) {
         db.sql("UPDATE user_notifications SET read_at=IF(?,CURRENT_TIMESTAMP(6),NULL) WHERE user_id=? AND id=?")
                 .params(read,user,id).update();
+        notifications.changed(user);
     }
 
     private void notifyUser(long user,long course,String type,String label,String path,Long message) {

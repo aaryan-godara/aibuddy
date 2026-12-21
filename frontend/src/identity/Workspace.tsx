@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { AuthForm, confirmedPassword, EmailField, NameField, PasswordFields } from './AuthForm';
 import { ApiError, get, homeFor, post } from './api';
 import type { Profile, Role } from './api';
@@ -19,13 +19,39 @@ function requiredRole(path: string): Role | undefined {
   if (/^\/admin(?:\/|$)/.test(path)) return 'ADMIN';
 }
 
-export function Workspace({ path }: { path: string }) {
+export function Workspace({ path: initialPath }: { path: string }) {
+  const [route, setRoute] = useState(initialPath + location.search);
+  const path = route.split('?')[0];
   const role = requiredRole(path);
   const [profile, setProfile] = useState<Profile>();
   const [failure, setFailure] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [displaced, setDisplaced] = useState(() => sessionStorage.getItem('ai-buddy-displaced-device'));
   const signedIn = !!profile;
+  const profileId = profile?.id;
+
+  useEffect(() => {
+    if (!signedIn || !role) return;
+    function navigate(event: MouseEvent) {
+      if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
+      if (!(link instanceof HTMLAnchorElement) || link.target || link.hasAttribute('download')) return;
+      const url = new URL(link.href);
+      if (url.origin !== location.origin || requiredRole(url.pathname) !== role || url.hash || url.href === location.href) return;
+      event.preventDefault();
+      history.pushState(null, '', url);
+      setRoute(url.pathname + url.search);
+      document.querySelector<HTMLElement>('#workspace-main')?.focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    }
+    const restore = () => setRoute(location.pathname + location.search);
+    document.addEventListener('click', navigate);
+    window.addEventListener('popstate', restore);
+    return () => {
+      document.removeEventListener('click', navigate);
+      window.removeEventListener('popstate', restore);
+    };
+  }, [signedIn, role]);
 
   useEffect(() => {
     let current = true;
@@ -35,32 +61,35 @@ export function Workspace({ path }: { path: string }) {
     }).catch((error: unknown) => {
       if (!current) return;
       if (error instanceof ApiError && error.status === 401) {
-        const destination = path === '/student' || path === '/teacher' || path === '/admin' ? '/login'
-          : `/login?next=${encodeURIComponent(path + location.search + location.hash)}`;
+        const destination = /^\/(student|teacher|admin)\/?$/.test(location.pathname) ? '/login'
+          : `/login?next=${encodeURIComponent(location.pathname + location.search + location.hash)}`;
         location.replace(destination);
       }
       else setFailure(error instanceof ApiError && error.status === 403 ? 'forbidden' : 'unavailable');
     });
     return () => { current = false; };
-  }, [role, path, attempt]);
+  }, [role, attempt]);
 
   useEffect(() => {
     if (!signedIn) return;
     let active = true;
     function checkSession() {
       if (document.hidden) return;
-      void get<Profile>(role ? `/${role.toLowerCase()}/session` : '/auth/me').catch((error: unknown) => {
+      void get<Profile>(role ? `/${role.toLowerCase()}/session` : '/auth/me').then(current => {
+        if (active && current.id !== profileId) location.reload();
+      }).catch((error: unknown) => {
         if (active && error instanceof ApiError && error.status === 401) location.replace('/login?session=ended');
+        if (active && error instanceof ApiError && error.status === 403) setFailure('forbidden');
       });
     }
-    const interval = window.setInterval(checkSession, 10_000);
+    const interval = window.setInterval(checkSession, 60_000);
     window.addEventListener('focus', checkSession);
     return () => {
       active = false;
       window.clearInterval(interval);
       window.removeEventListener('focus', checkSession);
     };
-  }, [role, signedIn]);
+  }, [role, signedIn, profileId]);
 
   useEffect(() => {
     if (!signedIn || !displaced) return;
@@ -83,6 +112,7 @@ export function Workspace({ path }: { path: string }) {
   </IdentityLayout>;
 
   return <WorkspaceShell profile={profile} path={path}>
+    <Fragment key={route}>
     {path === '/notifications' ? <Notifications />
       : path === '/maintenance' ? <MaintenanceHistory />
       : path === '/admin/maintenance' ? <AdminMaintenance />
@@ -95,6 +125,7 @@ export function Workspace({ path }: { path: string }) {
       : path === '/admin/teachers' ? <TeacherDirectory />
         : path === homeFor(profile.role) ? <DashboardPage profile={profile} />
           : <CourseRoute path={path} profile={profile} />}
+    </Fragment>
     {displaced && <div className="session-toast" role="status">
       Previous device ({displaced}) was signed out successfully.
       <button type="button" aria-label="Dismiss notification" onClick={() => setDisplaced(null)}>×</button>
@@ -140,7 +171,7 @@ function TeacherDirectory() {
   const [error, setError] = useState('');
   useEffect(() => {
     let current = true;
-    void get<Profile[]>(`/admin/teachers?${new URLSearchParams({ afterId: String(cursor), q: query, status: accountStatus })}`).then((teachers) => {
+    void get<Profile[]>(`/admin/teachers?${new URLSearchParams({ afterId: String(cursor), q: query, status: accountStatus() })}`).then((teachers) => {
       if (current) setRows(teachers);
     }).catch((failure: unknown) => {
       if (!current) return;

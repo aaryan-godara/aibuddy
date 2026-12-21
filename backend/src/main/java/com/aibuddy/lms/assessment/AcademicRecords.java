@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.aibuddy.lms.course.CourseAccess;
+import com.aibuddy.lms.course.LearningMetrics;
 import com.aibuddy.lms.community.CourseNotifications;
 import com.aibuddy.lms.media.PrivateStorage;
 
@@ -23,11 +24,13 @@ class AcademicRecords {
     private static final String STYLED_CERTIFICATES = "certificates/v3/qr/";
     record Points(long studentId, String studentName, int assignmentMarks, int assignmentMax, int quizMarks, int quizMax,
                   Double assignmentAveragePercent, Double quizAveragePercent,
-                  Double liveAttendancePercent, Double videoCompletionPercent) {}
+                  Double liveAttendancePercent, Double videoCompletionPercent, long unmarked,
+                  boolean assignmentSubmitted, boolean quizSubmitted, long quizzesAttempted, long quizzes, long assignmentsAttempted, long assignments) {}
     record Certificate(String id,String courseTitle,Instant issuedAt,boolean revoked, String replacesId) {}
-    record Result(long completed, long total, Integer required) {
-        public boolean isApplicable() { return required != null && total > 0; }
-        public boolean isMet() { return !isApplicable() || completed * 100 >= required * total; }
+    record Result(long completed, long total, Integer required, boolean awaitingMarks) {
+        Result(long completed, long total, Integer required) { this(completed,total,required,false); }
+        public boolean isApplicable() { return required != null && (total > 0 || awaitingMarks); }
+        public boolean isMet() { return !awaitingMarks && (!isApplicable() || completed * 100 >= required * total); }
     }
     record Eligibility(String status, String policy, Result assignments, Result quizzes, Result videos, Result liveAttendance,
                        Long issuedBy, String issuerName, Instant issuedAt, String issuanceMode, boolean revoked,
@@ -65,31 +68,23 @@ class AcademicRecords {
     List<Points> gradebook(long course,long after) {
         return db.sql("""
                 WITH roster AS (
-                    SELECT u.id,u.full_name
+                    SELECT u.id,u.full_name,e.course_id,e.student_id
                     FROM enrollments e JOIN users u ON u.id=e.student_id AND u.status='ACTIVE'
                     WHERE e.course_id=:course AND e.revoked_at IS NULL AND u.id>:after
                     ORDER BY u.id LIMIT 100
-                ), assessment_marks AS (
-                    SELECT r.id AS student_id,a.assessment_kind,a.max_marks,s.marks
-                    FROM roster r JOIN assignments a ON a.course_id=:course
-                        AND a.published_at IS NOT NULL AND a.deleted_at IS NULL
-                    LEFT JOIN assignment_submissions s ON s.id=(SELECT latest.id FROM assignment_submissions latest
-                        WHERE latest.assignment_id=a.id AND latest.student_id=r.id AND latest.released_at IS NOT NULL
-                        ORDER BY latest.number DESC LIMIT 1)
-                    UNION ALL
-                    SELECT r.id,'QUIZ',COALESCE(q.max_points,JSON_LENGTH(q.questions)),
-                        (SELECT MAX(qa.score) FROM quiz_attempts qa
-                         WHERE qa.quiz_id=q.id AND qa.student_id=r.id AND qa.submitted_at IS NOT NULL)
-                    FROM roster r JOIN quizzes q ON q.course_id=:course
-                        AND q.published_at IS NOT NULL AND q.deleted_at IS NULL
-                ), grades AS (
-                    SELECT student_id,assessment_kind,SUM(max_marks) AS max_marks,SUM(marks) AS marks,
+                ),
+                """ + LearningMetrics.GRADES + """
+                , grades AS (
+                    SELECT student_id,assessment_kind,SUM(max_marks) AS max_marks,SUM(marks) AS marks,MAX(submitted) AS submitted, SUM(submitted) AS attempts, COUNT(*) AS items,
                         AVG(100.0 * marks / NULLIF(max_marks,0)) AS average_percent
                     FROM assessment_marks GROUP BY student_id,assessment_kind
                 ), attendance AS (
-                    SELECT r.id,AVG(CASE WHEN a.status='PRESENT' THEN 100.0 ELSE 0.0 END) AS percent
-                    FROM roster r JOIN attendance_records a ON a.student_id=r.id AND a.status IN ('PRESENT','ABSENT')
-                    JOIN live_lectures l ON l.id=a.lecture_id AND l.course_id=:course AND l.status<>'CANCELLED'
+                    SELECT r.id,AVG(CASE a.status WHEN 'PRESENT' THEN 100.0 WHEN 'ABSENT' THEN 0.0 END) AS percent,
+                        COUNT(IF((
+                """ + LearningMetrics.ATTENDANCE + """
+                        )='UNMARKED',1,NULL)) AS unmarked
+                    FROM roster r JOIN live_lectures l ON l.course_id=:course AND l.status<>'CANCELLED'
+                    LEFT JOIN attendance_records a ON a.lecture_id=l.id AND a.student_id=r.id
                     GROUP BY r.id
                 ), videos AS (
                     SELECT r.id,AVG(CASE WHEN p.completed_at IS NOT NULL THEN 100.0 ELSE 0.0 END) AS percent
@@ -100,7 +95,7 @@ class AcademicRecords {
                 )
                 SELECT r.id,r.full_name,COALESCE(a.marks,0),COALESCE(a.max_marks,0),
                     COALESCE(q.marks,0),COALESCE(q.max_marks,0),
-                    a.average_percent,q.average_percent,attendance.percent,videos.percent
+                    a.average_percent,q.average_percent,attendance.percent,videos.percent,attendance.unmarked,a.submitted,q.submitted,q.attempts,q.items,a.attempts,a.items
                 FROM roster r
                 LEFT JOIN grades a ON a.student_id=r.id AND a.assessment_kind='ASSIGNMENT'
                 LEFT JOIN grades q ON q.student_id=r.id AND q.assessment_kind='QUIZ'
@@ -110,7 +105,8 @@ class AcademicRecords {
                 """).param("course",course).param("after",after).query((row,index)->new Points(
                 row.getLong(1),row.getString(2),row.getInt(3),row.getInt(4),row.getInt(5),row.getInt(6),
                 row.getObject(7,Double.class),row.getObject(8,Double.class),row.getObject(9,Double.class),
-                row.getObject(10,Double.class))).list();
+                row.getObject(10,Double.class),row.getLong(11),row.getBoolean(12),row.getBoolean(13),
+                row.getLong(14),row.getLong(15),row.getLong(16),row.getLong(17))).list();
     }
 
     @Transactional(readOnly=true)
@@ -139,7 +135,8 @@ class AcademicRecords {
                 """).param("course",course).param("student",student).param("teaching",teacher!=null)
                 .query(String.class).optional().orElseThrow(QuizService::missing);
         var attendance = db.sql("""
-                SELECT l.id,l.title,IF(l.status='CANCELLED','CANCELLED',COALESCE(a.status,IF(l.begins_at>UTC_TIMESTAMP(6),'UPCOMING','UNMARKED')))
+                SELECT l.id,l.title,
+                """ + LearningMetrics.ATTENDANCE + """
                 FROM live_lectures l LEFT JOIN attendance_records a ON a.lecture_id=l.id AND a.student_id=?
                 WHERE l.course_id=? AND (l.status<>'CANCELLED' OR a.student_id IS NOT NULL) ORDER BY l.begins_at DESC,l.id DESC
                 """).params(student,course).query((row,index)->new Activity(row.getLong(1),row.getString(2),row.getString(3))).list();
@@ -176,8 +173,11 @@ class AcademicRecords {
                     LEFT JOIN lesson_progress p ON p.lesson_id=l.id AND p.student_id=:student
                     WHERE l.course_id=:course AND l.published_at IS NOT NULL AND l.deleted_at IS NULL
                     UNION ALL
-                    SELECT 'LIVE', COALESCE(a.status='PRESENT',FALSE) FROM live_lectures l
-                    LEFT JOIN attendance_records a ON a.lecture_id=l.id AND a.student_id=:student
+                    SELECT 'LIVE', a.status='PRESENT' FROM live_lectures l
+                    JOIN attendance_records a ON a.lecture_id=l.id AND a.student_id=:student AND a.status IN ('PRESENT','ABSENT')
+                    WHERE l.course_id=:course AND l.status<>'CANCELLED'
+                    UNION ALL
+                    SELECT 'LIVE_OFFERED', TRUE FROM live_lectures l
                     WHERE l.course_id=:course AND l.status<>'CANCELLED'
                 ) AS items GROUP BY kind
                 """).param("student",student).param("course",course).query().listOfRows();
@@ -185,6 +185,10 @@ class AcademicRecords {
         Result quizzes = result(totals,"QUIZ",policy.quizzes());
         Result videos = result(totals,"VIDEO",policy.videos());
         Result live = result(totals,"LIVE",policy.liveAttendance());
+        // An enabled attendance requirement needs evidence when lectures exist.
+        boolean awaitingMarks = policy.liveAttendance()!=null && policy.liveAttendance()>0 && live.total()==0
+                && result(totals,"LIVE_OFFERED",null).total()>0;
+        if (awaitingMarks) live = new Result(0,0,policy.liveAttendance(),true);
         Issuance issued = db.sql("""
                 SELECT c.public_id,c.issued_by,u.full_name,c.issued_at,c.issuance_mode,c.revoked_at
                 FROM certificates c JOIN users u ON u.id=c.issued_by WHERE c.course_id=? AND c.student_id=?
@@ -286,6 +290,16 @@ class AcademicRecords {
         db.sql("SELECT student_id,course_title FROM certificates WHERE public_id=? AND course_id=?")
                 .params(id,course).query((row,index) -> Map.entry(row.getLong(1),row.getString(2))).optional()
                 .ifPresent(row -> notifications.certificate(row.getKey(),course,id,row.getValue(),true));
+    }
+
+    byte[] verifiedImage(String id) {
+        String key = db.sql("""
+                SELECT storage_key FROM certificates
+                WHERE public_id=? AND revoked_at IS NULL AND storage_key LIKE 'certificates/%'
+                """).param(id).query(String.class).optional().orElseThrow(QuizService::missing);
+        byte[] image = CertificateArtwork.preview(storage.readSmallPdf(key));
+        verify(id); // A revocation or reissue may have committed during storage access.
+        return image;
     }
 
     Certificate verify(String id) {

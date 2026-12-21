@@ -87,7 +87,7 @@ class AcademicController {
     ResponseEntity<String> gradeCsv(@PathVariable long course,@AuthenticationPrincipal SessionIdentity actor,
                                     @RequestParam(defaultValue="0") @Min(0) long after) {
         var csv=new StringBuilder("student_id,student_name,assignment_marks,assignment_max,quiz_marks,quiz_max,"
-                + "assignment_average_percent,quiz_average_percent,live_attendance_percent,video_completion_percent\r\n");
+                + "assignment_average_percent,quiz_average_percent,live_attendance_percent,video_completion_percent,unmarked,assignment_status,quiz_status,quizzes_attempted,quizzes,assignments_attempted,assignments\r\n");
         for (var row:records.gradebook(course,actor.id(),after)) {
             csv.append(row.studentId()).append(',').append(AcademicRecords.csvValue(row.studentName())).append(',')
                     .append(row.assignmentMarks()).append(',').append(row.assignmentMax()).append(',')
@@ -95,7 +95,11 @@ class AcademicController {
                     .append(csvPercent(row.assignmentAveragePercent())).append(',')
                     .append(csvPercent(row.quizAveragePercent())).append(',')
                     .append(csvPercent(row.liveAttendancePercent())).append(',')
-                    .append(csvPercent(row.videoCompletionPercent())).append("\r\n");
+                    .append(csvPercent(row.videoCompletionPercent())).append(',').append(row.unmarked()).append(',')
+                    .append(row.assignmentAveragePercent()!=null ? "Evaluated" : row.assignmentSubmitted() ? "Pending Evaluation" : "Not Submitted").append(',')
+                    .append(row.quizAveragePercent()!=null ? "Evaluated" : row.quizSubmitted() ? "Pending Evaluation" : "Not Attempted").append(',')
+                    .append(row.quizzesAttempted()).append(',').append(row.quizzes()).append(',')
+                    .append(row.assignmentsAttempted()).append(',').append(row.assignments()).append("\r\n");
         }
         return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=gradebook.csv")
                 .body(csv.toString());
@@ -180,6 +184,15 @@ class AcademicController {
     @GetMapping("/student/certificates/{id}/download")
     Map<String,String> download(@PathVariable UUID id,@AuthenticationPrincipal SessionIdentity student) {
         return Map.of("url",records.download(id.toString(),student.id()));
+    }
+
+    @GetMapping(value="/certificates/verify/image", produces=MediaType.IMAGE_PNG_VALUE)
+    ResponseEntity<byte[]> verifiedImage(@RequestParam String id) {
+        if (!id.matches("[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.IMAGE_PNG)
+                .body(records.verifiedImage(id));
     }
 
     @GetMapping("/certificates/verify")

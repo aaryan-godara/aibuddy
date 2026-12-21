@@ -48,7 +48,7 @@ final class CourseModels {
     record TeamTotals(long active, long disabled, long pending) {}
     record PlatformSummary(CourseTotals courses, TeamTotals teachers, long enrollments,
                            List<EnrollmentDay> recentEnrollments, List<CourseInsights.Workload> topCourses) {}
-    record StudentMetrics(long lessonsCompleted, long present, long absent, List<DailyActivity> weeklyActivity) {}
+    record StudentMetrics(long lessonsCompleted, long present, long absent, long unmarked, List<DailyActivity> weeklyActivity) {}
     record Dashboard(long courses, Long students, Long teachers, java.util.List<Course> recentCourses,
                      java.util.List<Person> recentTeachers, java.util.List<Activity> activity,
                      List<UpcomingLecture> upcomingLectures, StudentMetrics studentMetrics, Long lecturesToday) {

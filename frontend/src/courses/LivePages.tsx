@@ -7,12 +7,12 @@ import type { Course } from './course-ui';
 import { LessonPlayer, uploadCourseVideo, VideoFileField, videoFile } from './LessonPages';
 import type { Lesson } from './LessonPages';
 import { useWorkspaceCourses } from './CourseCarousel';
-import { AttendanceOverview } from './AttendanceOverview';
+import { AttendanceOverview, AttendanceSummary } from './AttendanceOverview';
 import type { AttendanceLecture } from './AttendanceOverview';
 
 type Lecture = { id: number; title: string; description?: string; beginsAt: string; durationMinutes: number;
   status: string; zoomConnected: boolean; joinConfigured: boolean };
-type ManagedLecture = { lecture: Lecture; teacherId: number; manualJoinUrl: string | null };
+type ManagedLecture = { lecture: Lecture; teacherId: number; manualJoinUrl: string | null; revision: number };
 type HostChoice = { id: number; name: string };
 type Mark = { studentId: number; name: string; email?: string | null; status: string };
 type Correction = { id: number; studentName: string; previous: string; requested: string; reason: string;
@@ -24,14 +24,18 @@ type Scope = 'teacher' | 'student' | 'admin';
 type TeachingSchedule = Omit<AttendanceLecture, 'durationMinutes'>;
 
 export function LiveCourses({ scope, attendance }: { scope: Scope; attendance: boolean }) {
+  const page = Number(new URLSearchParams(location.search).get('page'));
+  const pageNumber = Number.isSafeInteger(page) && page > 0 ? page : 0;
+  const attendanceUrl = `/${scope}/attendance`;
   if (scope === 'teacher' && !attendance) return <>
     <PageHeading title="Live lectures" />
     <TeacherSchedule />
   </>;
   return <>
     {!attendance && <PageHeading title="Live lectures" description="Choose a course to continue." />}
-    {attendance && <Load<AttendanceLecture[]> endpoint={`/${scope}/attendance/lectures`} refreshMs={30_000}>{items =>
-      <AttendanceOverview lectures={items} scope={scope} />}</Load>}
+    {attendance && <Load<AttendanceLecture[]> endpoint={attendanceUrl + '/lectures' + (pageNumber ? '?page=' + pageNumber : '')} refreshMs={30_000}>{items =>
+      <><AttendanceOverview lectures={items} scope={scope} /><Paging previous={pageNumber ? attendanceUrl : undefined}
+        next={items.length === 24 ? attendanceUrl + '?page=' + (pageNumber + 1) : undefined} /></>}</Load>}
     <section aria-labelledby="lecture-courses-heading">
       <h2 id="lecture-courses-heading">Courses</h2>
       <Load<Course[]> endpoint={`/${scope}/courses`}>{(courses) => <CourseCards courses={courses}
@@ -41,7 +45,6 @@ export function LiveCourses({ scope, attendance }: { scope: Scope; attendance: b
 }
 
 function AttendanceLectureCards({ items, scope }: { items: AttendanceLecture[]; scope: Scope }) {
-  const [now] = useState(Date.now);
   if (!items.length) return <p className="workspace-panel">No lectures to show.</p>;
   return <div className="course-grid">{items.map(lecture =>
     <a className="workspace-panel attendance-lecture-card" key={lecture.id}
@@ -49,8 +52,8 @@ function AttendanceLectureCards({ items, scope }: { items: AttendanceLecture[]; 
       <strong>{lecture.title}</strong>
       {lecture.courseTitle && <span>{lecture.courseTitle}</span>}
       <span><time dateTime={lecture.beginsAt}>{formatIndiaTime(lecture.beginsAt)}</time> · {lecture.durationMinutes} min</span>
-      {(lecture.status !== 'SCHEDULED' || Date.parse(lecture.beginsAt) > now) &&
-        <span><Pill>{lecture.status.toLowerCase()}</Pill></span>}
+      <span><Pill>{lecture.status.toLowerCase()}</Pill></span>
+      <AttendanceSummary lecture={lecture} />
       <span>View attendance →</span>
     </a>)}</div>;
 }
@@ -58,18 +61,33 @@ function AttendanceLectureCards({ items, scope }: { items: AttendanceLecture[]; 
 export function CourseLive({ course, scope, lecture }: { course: string; scope: Scope; lecture?: string }) {
   const path = `/${scope}/courses/${course}/live`;
   const view = new URLSearchParams(location.search).get('view');
+  const page = Number(new URLSearchParams(location.search).get('page'));
+  const index = Number.isSafeInteger(page) && page > 0 ? page : 0;
   if (view === 'attendance') return <>
     <PageHeading title="Lecture attendance"><a className="button-outline" href={`/${scope}/attendance`}>All attendance</a></PageHeading>
-    <Load<Lecture[]> endpoint={path}>{items => <AttendanceLectureCards scope={scope}
-      items={items.map(lecture => ({ ...lecture, courseId: Number(course), courseTitle: '' }))} />}</Load>
+    <Load<AttendanceLecture[]> endpoint={`/${scope}/attendance/lectures?course=${course}&page=${index}`} refreshMs={30_000}>
+      {items => <>
+        <AttendanceLectureCards scope={scope} items={items} />
+        <Paging previous={index ? `${path}?view=attendance&page=${index - 1}` : undefined}
+          next={items.length === 24 ? `${path}?view=attendance&page=${index + 1}` : undefined} />
+      </>}
+    </Load>
   </>;
   if (view === 'videos') return <CourseLectureVideos course={course} scope={scope} />;
   if (scope === 'admin') return <Load<Course> endpoint={`/admin/courses/${course}`}>
     {item => <AdminLive course={course} lecture={lecture} archived={item.status === 'ARCHIVED'} />}
   </Load>;
+  if (scope === 'student' && lecture) return <>
+    <PageHeading title="Lecture details"><a href={path}>Back to schedule</a></PageHeading>
+    <Load<Lecture> endpoint={`${path}/${lecture}`} refreshMs={30_000}>{item =>
+      <LectureCard item={item} course={course} scope={scope} />}</Load>
+  </>;
   if (scope === 'teacher' && lecture) return <>
     <PageHeading title="Scheduled lecture"><a className="button-outline" href={path}>Back to schedules</a></PageHeading>
-    <Load<Lecture> endpoint={`${path}/${lecture}`}>{item => <LectureCard item={item} course={course} scope={scope} />}</Load>
+    <Load<ManagedLecture> endpoint={`${path}/${lecture}/manage`}>{item => <>
+      <LectureCard item={item.lecture} course={course} scope={scope} />
+      <Management path={path} item={item} teacher />
+    </>}</Load>
   </>;
   return <>
     <PageHeading title="Live lectures">
@@ -77,13 +95,25 @@ export function CourseLive({ course, scope, lecture }: { course: string; scope: 
       <a className="button-outline" href={`${path}?view=videos`}>Live lecture videos</a>
     </PageHeading>
     {scope === 'teacher' ? <TeacherSchedule course={course} /> :
-      <Load<Lecture[]> endpoint={path}>{items => !items.length ? <p className="workspace-panel">No lectures scheduled.</p>
+      <Load<Lecture[]> endpoint={path} refreshMs={30_000}>{items => !items.length ? <p className="workspace-panel">No lectures scheduled.</p>
         : <div className="course-grid">{items.map(item => <LectureCard key={item.id} item={item} course={course} scope={scope} />)}</div>}
       </Load>}
   </>;
 }
 
 const noCourses: Course[] = [];
+
+type Slot = Pick<Lecture, 'beginsAt' | 'durationMinutes'>;
+
+async function checkSlot(path: string, start: string, minutes: number, exclude = 0) {
+  const time = Date.parse(start);
+  if (time <= Date.now()) throw new ApiError(400, 'Choose a future start time.');
+  const slots = await get<Slot[]>(`${path}/slots?start=${encodeURIComponent(start)}&exclude=${exclude}`);
+  if (slots.some(slot => {
+    const other = Date.parse(slot.beginsAt);
+    return other < time + (minutes + 60) * 60_000 && time < other + (slot.durationMinutes + 60) * 60_000;
+  })) throw new ApiError(409, 'Another lecture is scheduled for this course. Leave at least one hour between lectures.');
+}
 
 function ScheduleFields({ course }: { course?: string }) {
   const courses = useWorkspaceCourses('teacher', noCourses);
@@ -92,7 +122,9 @@ function ScheduleFields({ course }: { course?: string }) {
       <AuthForm label="Schedule" onSubmit={async (f) => {
         const starts = parseIndiaDateTime(f.get('starts'));
         if (!starts) throw new ApiError(400, 'Choose a valid start date and time in IST.');
-        await post(`/teacher/courses/${course ?? Number(f.get('course'))}/live`, {
+        const path = `/teacher/courses/${course ?? Number(f.get('course'))}/live`;
+        await checkSlot(path, starts, Number(f.get('duration')));
+        await post(path, {
           title: f.get('title'), description: f.get('description'), beginsAt: starts,
           durationMinutes: Number(f.get('duration')), manualJoinUrl: f.get('join'),
         });
@@ -109,7 +141,7 @@ function ScheduleFields({ course }: { course?: string }) {
           <label>Duration in minutes<input name="duration" type="number" min={5} max={480} defaultValue={60} required /></label>
         </div>
         <label>Meeting link<input name="join" type="url" maxLength={2048} required placeholder="https://…" /></label>
-        <p className="muted">Use a Zoom, Google Meet, or Microsoft Teams join link.</p>
+        <p className="muted">Use a Zoom, Google Meet, or Microsoft Teams join link. Leave at least one hour between lectures in this course.</p>
       </AuthForm>
     </section>;
 }
@@ -122,7 +154,7 @@ function TeacherSchedule({ course }: { course?: string }) {
     <ScheduleFields course={course} />
     <section className="workspace-panel" aria-label="Your scheduled lectures">
       <h2>Your scheduled lectures</h2>
-      <Load<TeachingSchedule[]> endpoint={`/teacher/live/lectures?${query}`}>{items => <>
+      <Load<TeachingSchedule[]> endpoint={`/teacher/live/lectures?${query}`} refreshMs={30_000}>{items => <>
         {items.length ? <ul className="lecture-schedule-list" tabIndex={0} aria-label="Scroll through your scheduled lectures">
           {items.map(item => <li key={item.id}>
             <a href={`/teacher/courses/${item.courseId}/live/${item.id}`}>
@@ -130,6 +162,7 @@ function TeacherSchedule({ course }: { course?: string }) {
               <span title={item.courseTitle}>{item.courseTitle}</span>
               <time dateTime={item.beginsAt}>{formatIndiaTime(item.beginsAt)}</time>
               <Pill>{item.status.toLowerCase()}</Pill>
+              <span>View details</span>
             </a>
           </li>)}
         </ul> : <p>No lectures scheduled.</p>}
@@ -144,20 +177,22 @@ function TeacherSchedule({ course }: { course?: string }) {
 function LectureCard({ item, course, scope }: { item: Lecture; course: string; scope: Scope }) {
   const path = `/${scope}/courses/${course}/live/${item.id}`;
   const teacher = scope === 'teacher';
-  const [link, setLink] = useState<string>();
+  const [link, setLink] = useState<{ url: string; starts: string }>();
   return <article className="workspace-panel">
     <h2>{item.title}</h2>
+    {item.description && <p className="course-description">{item.description}</p>}
     <p><time dateTime={item.beginsAt}>{formatIndiaTime(item.beginsAt)}</time> · {item.durationMinutes} min</p>
     <p><Pill>{item.status.toLowerCase()}</Pill></p>
-    {scope !== 'admin' && (item.joinConfigured || teacher && item.zoomConnected) && <AuthForm
+    {scope === 'student' && !location.pathname.endsWith('/live/' + item.id) && <p><a href={path}>View details</a></p>}
+    {['SCHEDULED', 'ACTIVE'].includes(item.status) && scope !== 'admin' && (item.joinConfigured || teacher && item.zoomConnected) && <AuthForm
       label={teacher && item.zoomConnected ? 'Request host access' : 'Get meeting link'} onSubmit={async () => {
         const grant = teacher ? await post<{ url: string }>(`${path}/host`) : await get<{ url: string }>(`${path}/join`);
-        setLink(grant.url);
+        setLink({ url: grant.url, starts: item.beginsAt });
         return 'Meeting link ready.';
       }} />}
-    {link && <p><a href={link} target="_blank" rel="noreferrer">Open meeting link</a></p>}
-    <p><a href={`${path}/attendance`}>Attendance</a></p>
-    {scope !== 'admin' && <LectureVideo course={course} lecture={item} teacher={teacher} />}
+    {link?.starts === item.beginsAt && ['SCHEDULED', 'ACTIVE'].includes(item.status) && <p><a href={link.url} target="_blank" rel="noreferrer">Open meeting link</a></p>}
+    {item.status !== 'CANCELLED' && <p><a href={`${path}/attendance`}>Attendance</a></p>}
+    {item.status !== 'CANCELLED' && scope !== 'admin' && <LectureVideo course={course} lecture={item} teacher={teacher} />}
   </article>;
 }
 
@@ -172,30 +207,36 @@ function AdminLive({ course, lecture, archived }: { course: string; lecture?: st
     {lecture ? <Load<ManagedLecture> endpoint={`${path}/${lecture}`}>{item => <>
       <LectureCard item={item.lecture} course={course} scope="admin" />
       <p><a href={`${path}/${lecture}/recordings`}>View and manage recordings</a></p>
-      {!archived && item.lecture.status !== 'CANCELLED' && <>
-        <AdminLectureEditor path={path} item={item} />
-        <section className="workspace-panel"><AuthForm label="Remove lecture" onSubmit={async () => {
-          const message = item.lecture.zoomConnected
-            ? 'Remove this lecture from AI Buddy? The provider meeting is not cancelled; historical attendance is retained.'
-            : 'Remove this lecture from the schedule? Historical attendance and recordings are retained.';
-          if (!confirm(message)) return;
-          await remove(`${path}/${lecture}`);
-          location.assign(path);
-        }} /></section>
-      </>}
+      {!archived && <Management path={path} item={item} />}
     </>}</Load> : <>
-      {!archived && <AdminLectureEditor path={path} />}
-      <Load<Lecture[]> endpoint={path}>{items => <section className="workspace-panel">
+      {!archived && <LectureEditor path={path} />}
+      <Load<Lecture[]> endpoint={path} refreshMs={30_000}>{items => <section className="workspace-panel">
         {items.length ? <ul className="lesson-card-list">{items.map(item => <li key={item.id}>
           <a href={`${path}/${item.id}`}><strong>{item.title}</strong> · {formatIndiaTime(item.beginsAt)}
-            <Pill>{item.status.toLowerCase()}</Pill></a>
+            <Pill>{item.status.toLowerCase()}</Pill> · View details</a>
         </li>)}</ul> : <p>No lectures scheduled.</p>}
       </section>}</Load>
     </>}
   </>;
 }
 
-function AdminLectureEditor({ path, item }: { path: string; item?: ManagedLecture }) {
+function Management({ path, item, teacher = false }: { path: string; item: ManagedLecture; teacher?: boolean }) {
+  if (item.lecture.status === 'CANCELLED') return null;
+  const scheduled = item.lecture.status === 'SCHEDULED';
+  return <>
+    <details className="workspace-panel">
+      <summary>{scheduled && !item.lecture.zoomConnected ? 'Edit or reschedule lecture' : 'Edit lecture'}</summary>
+      <LectureEditor path={path} item={item} teacher={teacher} />
+    </details>
+    {scheduled && <section className="workspace-panel"><AuthForm label="Cancel lecture" onSubmit={async () => {
+      if (!confirm('Cancel this lecture in AI Buddy and notify students? External meetings are not cancelled with the provider.')) return;
+      await remove(`${path}/${item.lecture.id}?revision=${item.revision}`);
+      location.reload();
+    }} /></section>}
+  </>;
+}
+
+function LectureEditor({ path, item, teacher = false }: { path: string; item?: ManagedLecture; teacher?: boolean }) {
   const lecture = item?.lecture;
   const scheduleLocked = !!lecture && (lecture.zoomConnected || lecture.status !== 'SCHEDULED'
     || Date.parse(lecture.beginsAt) <= Date.now());
@@ -211,23 +252,24 @@ function AdminLectureEditor({ path, item }: { path: string; item?: ManagedLectur
           durationMinutes: scheduleLocked ? lecture.durationMinutes : Number(fields.get('duration')),
           manualJoinUrl: scheduleLocked ? item.manualJoinUrl : fields.get('join') },
       };
-      if (lecture) await put(`${path}/${lecture.id}`, input);
+      if (!scheduleLocked) await checkSlot(path, start, input.lecture.durationMinutes, lecture?.id);
+      if (item) await put(`${path}/${item.lecture.id}?revision=${item.revision}`, teacher ? input.lecture : input);
       else await post(path, input);
       location.reload();
     }}>
       <label>Title<input name="title" defaultValue={lecture?.title} required maxLength={160} /></label>
       <label>Description<textarea name="description" defaultValue={lecture?.description} maxLength={4000} /></label>
       {scheduleLocked ? <p>Timing and host are retained for past and provider-managed meetings.</p> : <>
-        <Load<HostChoice[]> endpoint={`${path}/hosts`}>{hosts => <label>Assigned teacher
+        {!teacher && <Load<HostChoice[]> endpoint={`${path}/hosts`}>{hosts => <label>Assigned teacher
           <select name="teacher" defaultValue={item?.teacherId ?? ''} required>
             <option value="" disabled>{hosts.length ? 'Select a teacher' : 'Assign an active teacher first'}</option>
             {hosts.map(host => <option key={host.id} value={host.id}>{host.name}</option>)}
-          </select></label>}</Load>
+          </select></label>}</Load>}
         <label>Start time (IST)<input name="start" type="datetime-local" defaultValue={local} required /></label>
         <label>Duration in minutes<input name="duration" type="number" min={5} max={480}
           defaultValue={lecture?.durationMinutes ?? 60} required /></label>
         <label>Meeting link<input name="join" type="url" defaultValue={item?.manualJoinUrl ?? ''} maxLength={2048} required /></label>
-        <p className="muted">Use a Zoom, Google Meet, or Microsoft Teams join link.</p>
+        <p className="muted">Use a Zoom, Google Meet, or Microsoft Teams join link. Leave at least one hour between lectures in this course.</p>
       </>}
     </AuthForm>
   </section>;

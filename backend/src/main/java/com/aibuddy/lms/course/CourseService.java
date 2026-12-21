@@ -474,14 +474,17 @@ public class CourseService {
                       AND l.kind='LESSON' AND l.published_at IS NOT NULL AND l.deleted_at IS NULL
                 ), attendance AS (
                     SELECT COUNT(CASE WHEN a.status='PRESENT' THEN 1 END) AS present_count,
-                           COUNT(CASE WHEN a.status='ABSENT' THEN 1 END) AS absent_count
-                    FROM attendance_records a JOIN live_lectures l ON l.id=a.lecture_id
-                    JOIN active_courses c ON c.course_id=l.course_id
-                    WHERE a.student_id=:student AND l.status<>'CANCELLED'
+                           COUNT(CASE WHEN a.status='ABSENT' THEN 1 END) AS absent_count,
+                           COUNT(IF((
+                """ + LearningMetrics.ATTENDANCE + """
+                           )='UNMARKED',1,NULL)) AS unmarked_count
+                    FROM active_courses c JOIN live_lectures l ON c.course_id=l.course_id
+                    LEFT JOIN attendance_records a ON a.lecture_id=l.id AND a.student_id=:student
+                    WHERE l.status<>'CANCELLED'
                 )
-                SELECT completed,present_count,absent_count FROM completion CROSS JOIN attendance
+                SELECT completed,present_count,absent_count,unmarked_count FROM completion CROSS JOIN attendance
                 """).param("student",student).query((row,index)->new StudentMetrics(row.getLong("completed"),
-                row.getLong("present_count"),row.getLong("absent_count"),weeklyActivity)).single();
+                row.getLong("present_count"),row.getLong("absent_count"),row.getLong("unmarked_count"),weeklyActivity)).single();
     }
 
     private List<DailyActivity> weeklyActivity(long student) {

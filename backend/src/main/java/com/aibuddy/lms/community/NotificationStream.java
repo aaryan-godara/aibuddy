@@ -2,8 +2,13 @@ package com.aibuddy.lms.community;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.beans.factory.annotation.Value;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -31,6 +36,8 @@ class NotificationStream {
         final SseEmitter emitter = new SseEmitter(15 * 60_000L);
         Snapshot last;
         long lastSent;
+        long lastChecked;
+        final AtomicBoolean dirty = new AtomicBoolean(true);
 
         Connection(SessionIdentity user,String session) {
             this.user=user;
@@ -41,10 +48,13 @@ class NotificationStream {
     private final ConcurrentHashMap<UUID,Connection> connections = new ConcurrentHashMap<>();
     private final CommunityService community;
     private final JdbcClient db;
+    private final int maxConnections;
 
-    NotificationStream(CommunityService community,JdbcClient db) {
+    NotificationStream(CommunityService community,JdbcClient db,
+                       @Value("${ai-buddy.notifications.max-streams}") int maxConnections) {
         this.community=community;
         this.db=db;
+        this.maxConnections=maxConnections;
     }
 
     @GetMapping(value="/api/v1/notifications/events",produces=MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -57,7 +67,7 @@ class NotificationStream {
         var connection = new Connection(user,session.getId());
         UUID key = UUID.randomUUID();
         synchronized (connections) {
-            if (connections.size()>=256 || connections.values().stream()
+            if (connections.size()>=maxConnections || connections.values().stream()
                     .filter(active -> active.user.id()==user.id()).limit(6).count()>=6) {
                 throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
             }
@@ -69,11 +79,38 @@ class NotificationStream {
         return connection.emitter;
     }
 
+    @TransactionalEventListener(fallbackExecution=true)
+    void changed(CourseNotifications.InboxChanged event) {
+        if (connections.isEmpty()) return;
+        Set<Long> recipients;
+        if (event.eventKey()!=null) {
+            var online = connections.values().stream().map(connection -> connection.user.id()).distinct().toList();
+            if (online.isEmpty()) return;
+            recipients = new HashSet<>(db.sql("""
+                    SELECT user_id FROM user_notifications WHERE event_key=:event AND user_id IN (:online)
+                    """).param("event",event.eventKey()).param("online",online).query(Long.class).list());
+        } else {
+            recipients = event.recipient()==0 ? null : Set.of(event.recipient());
+        }
+        connections.values().forEach(connection -> {
+            if (recipients==null || recipients.contains(connection.user.id())) connection.dirty.set(true);
+        });
+    }
+
     @Scheduled(fixedDelay=2000)
     void deliver() {
         long now=System.currentTimeMillis();
         connections.forEach((key,connection) -> {
             try {
+                // Reconcile remote writes periodically; never send private data without a fresh session check.
+                if (!connection.dirty.getAndSet(false) && now-connection.lastChecked<60_000) {
+                    if (now-connection.lastSent>=15_000) {
+                        connection.emitter.send(SseEmitter.event().comment("keepalive"));
+                        connection.lastSent=now;
+                    }
+                    return;
+                }
+                connection.lastChecked=now;
                 if (!db.sql("""
                         SELECT EXISTS(SELECT 1 FROM users u JOIN SPRING_SESSION s ON s.PRINCIPAL_NAME=u.email
                           WHERE u.id=? AND u.auth_version=? AND u.status='ACTIVE' AND s.SESSION_ID=? AND s.EXPIRY_TIME>?)

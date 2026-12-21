@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { get } from '../identity/api';
+import { get, post } from '../identity/api';
 
 const notificationChange = 'ai-buddy-notification-read';
 export const noticeUpdate = 'ai-buddy-notifications-changed';
@@ -33,14 +33,17 @@ export function NotificationBell({ current }: { current: boolean }) {
       }
     }
     void refresh();
-    const timer = window.setInterval(() => void refresh(), 30_000);
+    let streaming = false;
+    const fallback = () => { if (!streaming) void refresh(); };
+    const timer = window.setInterval(fallback, 30_000);
     window.addEventListener(notificationChange, refresh);
-    document.addEventListener('visibilitychange', refresh);
+    document.addEventListener('visibilitychange', fallback);
     const stream = new EventSource('/api/v1/notifications/events');
     let latest = 0;
     let initial = true;
     stream.addEventListener('notifications', (event: MessageEvent<string>) => {
       const data = JSON.parse(event.data) as Snapshot;
+      streaming = true;
       request++;
       setUnread(data.unread);
       const arrivals = data.notices.filter(item => item.id > latest && !item.read);
@@ -49,12 +52,12 @@ export function NotificationBell({ current }: { current: boolean }) {
       initial = false;
       window.dispatchEvent(new Event(noticeUpdate));
     });
-    stream.onerror = () => { void refresh(); };
+    stream.onerror = () => { streaming = false; };
     return () => {
       mounted = false;
       window.clearInterval(timer);
       window.removeEventListener(notificationChange, refresh);
-      document.removeEventListener('visibilitychange', refresh);
+      document.removeEventListener('visibilitychange', fallback);
       stream.close();
     };
   }, []);
@@ -77,11 +80,21 @@ function NotificationToast({ item, onDismiss }: { item: Toast; onDismiss: (id: n
     const timeout = window.setTimeout(() => onDismiss(item.id), 3000);
     return () => window.clearTimeout(timeout);
   }, [item.id, onDismiss]);
+  const destination = new URL(item.target, location.origin);
+  if (destination.pathname.endsWith('/messages')) destination.searchParams.set('from', 'notification');
+  const href = destination.pathname + destination.search + destination.hash;
+  function open(event: React.MouseEvent<HTMLAnchorElement>) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    void post(`/notifications/${item.id}/read`).catch(() => {
+      // Leave the receipt unread if offline, but allow the user to open the destination.
+    }).finally(() => location.assign(href));
+  }
   return <div className="workspace-panel notification-toast">
-    <a href="/notifications">{item.label}</a>
+    <a href={href} onClick={open}>{item.label}</a>
     <button type="button" className="button-outline" aria-label="Dismiss notification"
       onClick={() => onDismiss(item.id)}>×</button>
     {(item.detail || item.courseTitle) && <p>{(item.detail || item.courseTitle)?.slice(0, 240)}</p>}
-    {item.target !== '/notifications' && <a href={item.target}>View update</a>}
+    {item.target !== '/notifications' && <a href={href} onClick={open}>View update</a>}
   </div>;
 }

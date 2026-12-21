@@ -50,14 +50,18 @@ for (const scope of ['admin', 'teacher'] as const) {
 }
 
 test('a revoked certificate cannot verify and clears a previous successful result', async ({ page }) => {
+  await page.route('**/api/v1/certificates/verify/image?*', route =>
+    route.fulfill({ path: 'src/assets/certificate-medal.png', contentType: 'image/png' }));
   await page.route('**/api/v1/certificates/verify?*', route =>
     route.request().url().endsWith(revoked) ? route.fulfill({ status: 404, json: {} })
-      : route.fulfill({ json: { courseTitle: 'Course fixture', issuedAt: '2026-12-14T00:00:00Z', revoked: false } }));
+      : route.fulfill({ json: { id: '66b65daa-84cc-4777-a852-5697aa63eb24', courseTitle: 'Course fixture', issuedAt: '2026-12-14T00:00:00Z', revoked: false } }));
   await page.goto('/certificates/verify?id=66b65daa-84cc-4777-a852-5697aa63eb24');
   await expect(page.getByText('Valid certificate', { exact: true })).toBeVisible();
+  await expect(page.getByRole('img', { name: /Original signed certificate/ })).toBeVisible();
+  await expect(page.getByText(/Certificate ID: 66b65daa/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Verify certificate' })).toHaveCount(0);
   await page.goto(`/certificates/verify?id=${revoked}`);
-  await expect(page.getByRole('alert')).toContainText('invalid or has been revoked');
+  await expect(page.getByRole('alert')).toContainText('Invalid Certificate');
   await expect(page.getByText('Valid certificate', { exact: true })).toHaveCount(0);
 });
 

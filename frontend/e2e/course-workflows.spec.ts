@@ -95,7 +95,7 @@ test('lesson creation offers video upload immediately and lecture scheduling req
     beginsAt: '2026-12-12T08:00:00Z', durationMinutes: 60, status: 'SCHEDULED' };
   await page.route(url => url.pathname === '/api/v1/teacher/live/lectures', route => route.fulfill({ json: [lecture,
     ...[5, 6, 7].map(id => ({ ...lecture, id, title: `Network lecture ${id}` }))] }));
-  await page.route('**/api/v1/teacher/courses/8/live/4', route => route.fulfill({ json: lecture }));
+  await page.route('**/api/v1/teacher/courses/8/live/4/manage', route => route.fulfill({ json: { lecture, teacherId: 7, revision: 0 } }));
   await page.route(url => url.pathname === '/api/v1/teacher/courses', route => route.fulfill({ json: courses }));
   await page.route('**/api/v1/teacher/courses/8/live/4/recordings', route => route.fulfill({ json: [] }));
   await page.goto('/teacher/courses/8/lessons/new');

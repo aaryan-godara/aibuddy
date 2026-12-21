@@ -113,6 +113,76 @@ class IdentityIT {
     }
 
     @Test
+    void concurrentStudentsReadOnlyTheirOwnPaginatedAttendance() throws Exception {
+        var store = context.getBean(IdentityStore.class);
+        long teacher = store.create("Teacher", uniqueEmail(), null, IdentityStore.Role.TEACHER,
+                IdentityStore.Status.ACTIVE).id();
+        String code = uniqueCode();
+        db.sql("INSERT INTO courses(code,title,description,category,cover,status) VALUES (?,'Test course','','Test','CODE','PUBLISHED')")
+                .param(code).update();
+        long course = db.sql("SELECT id FROM courses WHERE code=?").param(code).query(Long.class).single();
+        db.sql("INSERT INTO lessons(course_id,title,description,published_at) VALUES (?,'Published lesson','',CURRENT_TIMESTAMP(6))")
+                .param(course).update();
+        for (int i=0; i<25; i++) {
+            db.sql("INSERT INTO live_lectures(course_id,teacher_id,title,description,begins_at,duration_minutes,status) VALUES (?,?,'Lecture','',CURRENT_TIMESTAMP(6)-INTERVAL 1 DAY,60,'ENDED')")
+                    .params(course,teacher).update();
+        }
+        var hash = context.getBean(org.springframework.security.crypto.password.PasswordEncoder.class).encode(START_PASSWORD);
+        var clients = new java.util.ArrayList<Client>();
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (int i=0; i<4; i++) {
+                var student = store.create("Student",uniqueEmail(),hash,IdentityStore.Role.STUDENT,IdentityStore.Status.ACTIVE);
+                db.sql("INSERT INTO enrollments(course_id,student_id) VALUES (?,?)").params(course,student.id()).update();
+                if (i==0) db.sql("INSERT INTO attendance_records(lecture_id,student_id,status) SELECT id,?,'PRESENT' FROM live_lectures WHERE course_id=?")
+                        .params(student.id(),course).update();
+                if (i==0) db.sql("INSERT INTO lesson_progress(lesson_id,student_id,completed_at) SELECT id,?,CURRENT_TIMESTAMP(6) FROM lessons WHERE course_id=?")
+                        .params(student.id(),course).update();
+                var client = new Client();
+                clients.add(client);
+                assertThat(client.login(student.email(), START_PASSWORD).statusCode()).isEqualTo(200);
+            }
+            for (int concurrency : List.of(1,4)) {
+                var tasks = new java.util.ArrayList<java.util.concurrent.Callable<Long>>();
+                for (int i=0; i<concurrency; i++) {
+                    var client = clients.get(i);
+                    String expected = i==0 ? "PRESENT" : "UNMARKED";
+                    tasks.add(() -> {
+                        long start = System.nanoTime();
+                        assertThat(client.get("/student/dashboard").statusCode()).isEqualTo(200);
+                        String endpoint = "/student/attendance/lectures";
+                        var first = JSON.readTree(client.get(endpoint).body());
+                        var second = JSON.readTree(client.get(endpoint+"?page=1").body());
+                        assertThat(first.size()).isEqualTo(24);
+                        assertThat(second.size()).isEqualTo(1);
+                        assertThat(first.get(23).path("id").asLong()).isGreaterThan(second.get(0).path("id").asLong());
+                        for (var row : first) {
+                            assertThat(row.path("attendanceStatus").asString()).isEqualTo(expected);
+                            assertThat(row.path("courseCompleted").asBoolean()).isEqualTo(expected.equals("PRESENT"));
+                        }
+                        return TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-start);
+                    });
+                }
+                for (var result : executor.invokeAll(tasks)) {
+                    System.out.printf("Dashboard + two attendance pages: concurrency=%d, elapsed=%d ms%n",concurrency,result.get());
+                }
+            }
+            var learner = clients.getFirst();
+            var stream = learner.http.send(learner.uri("/notifications/events").timeout(Duration.ofSeconds(10)).GET().build(),
+                    HttpResponse.BodyHandlers.ofInputStream());
+            try (var body = stream.body(); var reader = new BufferedReader(new InputStreamReader(body,StandardCharsets.UTF_8))) {
+                assertThat(stream.statusCode()).isEqualTo(200);
+                var update = executor.submit(() -> reader.lines().filter(line -> line.contains("Attendance fixture update")).findFirst());
+                context.getBean(org.springframework.transaction.support.TransactionTemplate.class).executeWithoutResult(ignored ->
+                        context.getBean(com.aibuddy.lms.community.CourseNotifications.class).students(
+                                course,"COURSE_MESSAGE","Attendance fixture update","Test notice","/messages"));
+                assertThat(update.get(10,TimeUnit.SECONDS)).isPresent();
+            }
+        } finally {
+            clients.forEach(Client::close);
+        }
+    }
+
+    @Test
     void adminBootstrapCanOnlySucceedOnce() {
         context.getBean(DeploymentOwnerBootstrap.class).run(null);
         assertThat(db.sql("SELECT COUNT(*) FROM identity_audit WHERE event_type='ADMIN_BOOTSTRAPPED'").query(Long.class).single())
@@ -577,7 +647,7 @@ class IdentityIT {
     }
 
     @Test
-    void sharedCourseShowsOnlyTheTeachersOwnSchedule() {
+    void sharedCourseShowsOnlyTheTeachersOwnSchedule() throws Exception {
         try (var admin = new Client(); var first = new Client(); var firstStudent = new Client();
              var second = new Client(); var secondStudent = new Client()) {
             var firstCourse = learningFixture(admin, first, firstStudent);
@@ -599,7 +669,52 @@ class IdentityIT {
             assertThat(second.get(path + "/" + lecture).statusCode()).isEqualTo(404);
             assertThat(first.get(path + "/" + lecture).statusCode()).isEqualTo(200);
             assertThat(firstStudent.get("/student/courses/" + course + "/live").body()).contains("First teacher lecture");
-            assertThat(admin.get("/admin/courses/" + course + "/live").body()).contains("First teacher lecture");
+            String adminPath="/admin/courses/"+course+"/live";
+            String studentPath="/student/courses/"+course+"/live";
+            assertThat(admin.get(adminPath).body()).contains("First teacher lecture");
+            assertThat(second.get(path+"/"+lecture+"/manage").statusCode()).isEqualTo(404);
+            assertThat(second.put(path+"/"+lecture,schedule).statusCode()).isEqualTo(404);
+            assertThat(second.delete(path+"/"+lecture).statusCode()).isEqualTo(404);
+            assertThat(firstStudent.delete(path+"/"+lecture).statusCode()).isEqualTo(403);
+            String slotQuery=path+"/slots?start="+schedule.get("beginsAt");
+            assertThat(admin.get(adminPath+"/slots?start="+schedule.get("beginsAt")).statusCode()).isEqualTo(200);
+            var occupied=second.get(slotQuery);
+            assertThat(occupied.statusCode()).isEqualTo(200);
+            assertThat(occupied.body()).contains("beginsAt","durationMinutes").doesNotContain("First teacher","https");
+            assertThat(first.get(slotQuery+"&exclude="+lecture).body()).isEqualTo("[]");
+            assertThat(firstStudent.get(slotQuery).statusCode()).isEqualTo(403);
+            assertThat(second.post(path,schedule).statusCode()).isEqualTo(409);
+            assertThat(admin.post(adminPath,Map.of("teacherId",secondId,"lecture",schedule)).statusCode()).isEqualTo(409);
+            Instant starts=Instant.parse(JSON.readTree(created.body()).path("beginsAt").asString());
+            var next = new java.util.HashMap<String,Object>(schedule);
+            next.put("beginsAt",starts.plusSeconds(105*60-1).toString());
+            assertThat(second.post(path,next).statusCode()).isEqualTo(409);
+            next.put("beginsAt",starts.plusSeconds(105*60).toString());
+            var adjacent = second.post(path,next);
+            assertThat(adjacent.statusCode()).isEqualTo(200);
+            next.put("title","Revised lecture");
+            assertThat(first.put(path+"/"+lecture,next).statusCode()).isEqualTo(409);
+            next.put("beginsAt",starts.plusSeconds(21600).toString());
+            assertThat(first.put(path+"/"+lecture+"?revision=0",next).statusCode()).isEqualTo(204);
+            assertThat(first.delete(path+"/"+lecture+"?revision=0").statusCode()).isEqualTo(409);
+            assertThat(firstStudent.get(studentPath+"/"+lecture).body()).contains("Revised lecture");
+            assertThat(firstStudent.get("/notifications").body()).contains("Live lecture rescheduled","New time:","IST");
+            next.put("title","Updated lecture");
+            assertThat(admin.put(adminPath+"/"+lecture,Map.of("teacherId",secondId,"lecture",next)).statusCode()).isEqualTo(204);
+            assertThat(first.delete(path+"/"+lecture).statusCode()).isEqualTo(404);
+            assertThat(second.delete(path+"/"+lecture+"?revision=2").statusCode()).isEqualTo(204);
+            assertThat(firstStudent.get(studentPath+"/"+lecture).body()).contains("CANCELLED");
+            assertThat(firstStudent.get(studentPath+"/"+lecture+"/join").statusCode()).isEqualTo(409);
+            assertThat(firstStudent.get("/notifications").body()).contains("Live lecture cancelled","Live lecture updated");
+            String email=JSON.readTree(firstStudent.get("/student/session").body()).path("email").asString();
+            assertThat(notificationMail(email,"Live lecture cancelled","Updated lecture")).contains(studentPath+"/"+lecture);
+            assertThat(notificationMail(email,"Live lecture rescheduled","Revised lecture")).contains("New time:","IST");
+            assertThat(notificationMail(email,"Live lecture updated","Updated lecture")).contains(studentPath+"/"+lecture);
+            try (var executor=Executors.newVirtualThreadPerTaskExecutor()) {
+                var left=executor.submit(() -> first.post(path,next).statusCode());
+                var right=executor.submit(() -> admin.post(adminPath,Map.of("teacherId",secondId,"lecture",next)).statusCode());
+                assertThat(List.of(left.get(),right.get())).containsExactlyInAnyOrder(200,409);
+            }
         }
     }
 
@@ -658,6 +773,7 @@ class IdentityIT {
                     """).params(learner,course).update();
 
             var teacherResponse=teacher.get(teacherBook);
+            assertThat(student.get("/student/courses/"+course+"/progress").body()).contains("averageQuizPercent");
             assertThat(teacherResponse.statusCode()).isEqualTo(200);
             var row=JSON.readTree(teacherResponse.body()).get(0);
             assertThat(row.path("assignmentAveragePercent").asDouble()).isEqualTo(75);
@@ -666,6 +782,40 @@ class IdentityIT {
             assertThat(row.path("videoCompletionPercent").asDouble()).isEqualTo(50);
             assertThat(row.path("assignmentMarks").asInt()).isEqualTo(60);
             assertThat(row.path("assignmentMax").asInt()).isEqualTo(140);
+            db.sql("""
+                    INSERT INTO live_lectures(course_id,teacher_id,title,description,begins_at,duration_minutes)
+                    SELECT course_id,teacher_id,'Missing','',NOW()-INTERVAL 2 HOUR,30 FROM teacher_courses WHERE course_id=?
+                    UNION ALL SELECT course_id,teacher_id,'Grace','',NOW()-INTERVAL 45 MINUTE,30 FROM teacher_courses WHERE course_id=?
+                    """).params(course,course).update();
+            String progress="/student/courses/"+course+"/progress";
+            var staffPage=JSON.readTree(teacher.get("/teacher/attendance/lectures?course="+course).body());
+            assertThat(staffPage.findValues("unmarked").stream().mapToLong(value -> value.asLong()).sum()).isEqualTo(2);
+            var own=JSON.readTree(student.get("/student/attendance/lectures?course="+course).body());
+            assertThat(own.findValues("unmarked").stream().allMatch(value -> value.isNull())).isTrue();
+            assertThat(own.toString()).contains("PENDING","UNMARKED","PRESENT").doesNotContain("Cancelled");
+            var scored=JSON.readTree(student.get(progress).body());
+            var quizzes=JSON.readTree(student.get("/student/courses/"+course+"/quizzes").body());
+            assertThat(quizzes.get(0).path("bestPercent").asDouble()).isEqualTo(50);
+            var tasks=JSON.readTree(student.get("/student/courses/"+course+"/assignments").body());
+            assertThat(tasks.get(1).path("submitted").asBoolean()).isTrue();
+            assertThat(tasks.get(1).path("scorePercent").isNull()).isTrue();
+            assertThat(tasks.get(2).path("scorePercent").asDouble()).isEqualTo(50);
+            assertThat(scored.path("averageQuizPercent").asDouble()).isEqualTo(75);
+            assertThat(scored.path("averageAssignmentPercent").asDouble()).isEqualTo(75);
+            assertThat(scored.path("unmarked").asLong()).isEqualTo(2);
+            for (var role : List.of("admin","teacher")) {
+                var metrics=JSON.readTree((role.equals("admin") ? admin : teacher)
+                        .get("/"+role+"/courses/"+course+"/analytics").body()).path("metrics");
+                assertThat(metrics.path("unmarked").asLong()).isEqualTo(2);
+                assertThat(metrics.path("absent").asLong()).isZero();
+                assertThat(metrics.path("averageAssignmentPercent").asDouble()).isEqualTo(75);
+                assertThat(metrics.path("averageQuizPercent").asDouble()).isEqualTo(75);
+            }
+            db.sql("""
+                    INSERT INTO attendance_records(lecture_id,student_id,status)
+                    SELECT id,?,'PRESENT' FROM live_lectures WHERE course_id=? AND title='Missing'
+                    """).params(learner,course).update();
+            assertThat(JSON.readTree(student.get(progress).body()).path("unmarked").asLong()).isEqualTo(1);
             assertThat(admin.get("/admin/courses/"+course+"/gradebook").body()).isEqualTo(teacherResponse.body());
             assertThat(teacher.get(teacherBook+".csv").body()).contains(",75.00,75.00,100.00,50.00");
             assertThat(student.get(teacherBook).statusCode()).isEqualTo(403);
@@ -1108,6 +1258,14 @@ class IdentityIT {
                 var renewed=JSON.readTree(replacement.body());
                 String renewedId=renewed.path("id").asString();
                 assertThat(renewedId).isNotEqualTo(certificate);
+                String image="/certificates/verify/image?id=";
+                assertThat(publicViewer.get(image+certificate).statusCode()).isEqualTo(404);
+                assertThat(publicViewer.get(image+UUID.randomUUID()).statusCode()).isEqualTo(404);
+                assertThat(publicViewer.get(image+"123").statusCode()).isEqualTo(404);
+                var view=publicViewer.http.send(publicViewer.uri(image+renewedId).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+                assertThat(view.statusCode()).isEqualTo(200);
+                assertThat(view.headers().firstValue("Cache-Control").orElse("")).contains("no-store");
+                assertThat(javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(view.body())).getWidth()).isGreaterThan(1000);
                 assertThat(renewed.path("replacesId").asString()).isEqualTo(certificate);
                 assertThat(publicViewer.get("/certificates/verify?id="+renewedId).statusCode()).isEqualTo(200);
                 assertThat(publicViewer.get(verificationPath).statusCode()).isEqualTo(404);
@@ -1121,6 +1279,7 @@ class IdentityIT {
                 assertThat(admin.signCertificate(managed+"/certificates",
                         Map.of("studentId",fixture.student(),"reissueOf",renewedId)).statusCode()).isEqualTo(200);
                 assertThat(publicViewer.get("/certificates/verify?id="+renewedId).statusCode()).isEqualTo(404);
+                assertThat(publicViewer.get(image+renewedId).statusCode()).isEqualTo(404);
             }
             assertThat(student.get(certificateDownload).statusCode()).isEqualTo(404);
         }
@@ -1252,7 +1411,7 @@ class IdentityIT {
     }
 
     @Test
-    void dashboardContactsAndSupportRespectRoleAndCourseScope() throws IOException {
+    void dashboardContactsAndSupportRespectRoleAndCourseScope() throws Exception {
         try (var admin = new Client(); var teacher = new Client(); var student = new Client(); var other = new Client()) {
             var fixture = learningFixture(admin, teacher, student);
             long course = fixture.course();
@@ -1302,7 +1461,8 @@ class IdentityIT {
             var request = Map.of("subject", "Course access help", "body", "Please check my course setup.");
             assertThat(teacher.postWithoutCsrf("/teacher/support", request).statusCode()).isEqualTo(403);
             assertThat(student.post("/teacher/support", request).statusCode()).isEqualTo(403);
-            assertThat(teacher.post("/teacher/support", request).statusCode()).isEqualTo(204);
+            assertStreamNotice(admin,"New teacher support request",
+                    () -> assertThat(teacher.post("/teacher/support", request).statusCode()).isEqualTo(204));
             assertThat(other.get("/teacher/support").body()).isEqualTo("[]");
             assertThat(other.get("/admin/support").statusCode()).isEqualTo(403);
             var inbox = JSON.readTree(admin.get("/admin/support").body());
@@ -1310,7 +1470,17 @@ class IdentityIT {
             assertThat(inbox.get(0).path("subject").asString()).isEqualTo("Course access help");
             String reply = "/admin/support/" + ticket + "/reply";
             var answer = Map.of("body", "We reviewed the course assignment.");
-            assertThat(admin.post(reply, answer).statusCode()).isEqualTo(204);
+            String destination="/admin/support?ticket="+ticket;
+            assertThat(notificationMail(adminEmail,"New teacher support request",destination)).contains("Course access help");
+            assertReceipt(admin,destination);
+            assertThat(other.get("/teacher/support?ticket="+ticket).body()).isEqualTo("[]");
+            assertStreamNotice(teacher,"Admin replied to your support request",
+                    () -> assertThat(admin.post(reply, answer).statusCode()).isEqualTo(204));
+            String target="/teacher/support?ticket="+ticket;
+            String address=JSON.readTree(teacher.get("/teacher/session").body()).path("email").asString();
+            assertThat(notificationMail(address,"Admin replied to your support request",target)).contains("Course access help");
+            assertReceipt(teacher,target);
+            assertThat(other.get("/notifications").body()).doesNotContain(target);
             assertThat(admin.post(reply, answer).statusCode()).isEqualTo(409);
             assertThat(teacher.get("/teacher/support").body()).contains("We reviewed the course assignment.");
         }
@@ -1516,7 +1686,7 @@ class IdentityIT {
             assertThat(student.get(s+"/lecture-videos").body()).doesNotContain("Draft recording");
             assertThat(admin.delete(a+"/lessons/"+video).statusCode()).isEqualTo(204);
             assertThat(admin.delete(a+"/live/"+live).statusCode()).isEqualTo(204);
-            assertThat(student.get(s+"/live").body()).doesNotContain("Test lecture");
+            assertThat(student.get(s+"/live").body()).contains("Test lecture","CANCELLED");
 
             var draft=new java.util.HashMap<String,Object>(Map.of("title","Admin assignment","instructions","PDF answers",
                     "dueAt",Instant.now().plusSeconds(600).toString(),"maxMarks",20));
@@ -1712,13 +1882,13 @@ class IdentityIT {
             for (var user : List.of(admin,teacher,student)) {
                 var notices=JSON.readTree(user.get("/notifications").body());
                 var notice=notices.get(0);
-                assertThat(notice.path("detail").asString()).contains(title,"Asia/Kolkata","Save your work");
+                assertThat(notice.path("detail").asString()).contains(title,"IST","Save your work");
                 long count=notices.findValues("target").stream().filter(value -> value.asString().endsWith(id)).count();
                 assertThat(count).isEqualTo(1);
             }
             String studentEmail=db.sql("SELECT email FROM users WHERE id=?").param(fixture.student()).query(String.class).single();
             assertThat(notificationMail(studentEmail,"Scheduled Server Maintenance Notice",title+"\n\n"))
-                    .contains("Asia/Kolkata","Save your work","/maintenance?id="+id);
+                    .contains("IST","Save your work","/maintenance?id="+id);
             String teacherEmail=db.sql("""
                     SELECT u.email FROM users u JOIN teacher_courses t ON t.teacher_id=u.id WHERE t.course_id=?
                     """).param(fixture.course()).query(String.class).single();
@@ -1756,6 +1926,34 @@ class IdentityIT {
                 assertThat(guest.get("/maintenance").statusCode()).isEqualTo(401);
                 assertThat(guest.get("/maintenance/active").body()).contains("endsAt","Asia/Kolkata")
                         .doesNotContain("Save your work");
+            }
+        }
+    }
+
+    private void assertReceipt(Client user,String target) {
+        var notice=JSON.readTree(user.get("/notifications").body()).get(0);
+        assertThat(notice.path("target").asString()).isEqualTo(target);
+        assertThat(notice.path("read").asBoolean()).isFalse();
+        String path="/notifications/"+notice.path("id").asLong();
+        for (boolean read : List.of(true,false,true)) {
+            assertThat(user.post(path+(read ? "/read" : "/unread"),null).statusCode()).isEqualTo(204);
+            var latest=JSON.readTree(user.get("/notifications").body()).get(0);
+            assertThat(latest.path("read").asBoolean()).isEqualTo(read);
+            assertThat(latest.path("target").asString()).isEqualTo(target);
+        }
+    }
+
+    private void assertStreamNotice(Client client,String label,Runnable mutation) throws Exception {
+        try (var executor=Executors.newVirtualThreadPerTaskExecutor();
+             var stream=client.http.send(client.uri("/notifications/events").GET().build(),
+                     HttpResponse.BodyHandlers.ofInputStream()).body();
+             var reader=new BufferedReader(new InputStreamReader(stream,StandardCharsets.UTF_8))) {
+            var event=executor.submit(() -> reader.lines().filter(line -> line.contains(label)).findFirst());
+            mutation.run();
+            try {
+                assertThat(event.get(12,TimeUnit.SECONDS)).isPresent();
+            } finally {
+                event.cancel(true);
             }
         }
     }

@@ -73,7 +73,7 @@ for (const fixture of roles) {
     }
     if (fixture.role === 'student') {
       await page.route(`**/api/v1/student/courses/${mockCourses[0].id}/progress`, route => route.fulfill({ json: {
-        lessons: 7, completed: 4, quizzes: 4, quizzesSubmitted: 2, present: 5, absent: 1,
+        lessons: 7, completed: 4, quizzes: 4, quizzesSubmitted: 2, averageQuizPercent: 78, assignments: 2, submittedAssignments: 1, averageAssignmentPercent: 0, present: 5, absent: 1,
       } }));
     }
     for (const [width, height] of [[1600, 1000], [1440, 900]]) {
@@ -93,8 +93,14 @@ for (const fixture of roles) {
       await expect(contactLink).toHaveAttribute('href', fixture.role === 'admin'
         ? '/admin/students/301' : `/${fixture.role}/people/${contact.id}`);
       if (fixture.role !== 'student') {
-        await expect(page.getByRole('figure', { name: 'Quiz submissions' })).toContainText('Average best score: 78%');
-        await expect(page.getByRole('figure', { name: 'Assignments' })).toContainText('Average released score: 85%');
+        const attendance = page.getByRole('figure', { name: 'Live lecture attendance' });
+        await expect(attendance).toContainText('Unmarked2');
+        await expect(attendance.locator('.analysis-ring')).toHaveText('75%');
+        await expect(attendance.locator('.analysis-ring')).toHaveAttribute('style', /--analysis-neutral/);
+        await expect(page.getByRole('figure', { name: 'Quiz average' })).toContainText('78%');
+        await expect(page.getByRole('figure', { name: 'Quizzes attempted' })).toContainText('75%');
+        await expect(page.getByRole('figure', { name: 'Assignments attempted' })).toContainText('75%');
+        await expect(page.getByRole('figure', { name: 'Assignment average' })).toContainText('85%');
         if (fixture.role === 'admin') await expect(page.getByRole('figure', { name: 'Teacher coverage' })).toBeVisible();
         if (fixture.role === 'teacher') {
           const analysis = await page.getByRole('region', { name: 'Learning analysis' }).boundingBox();

@@ -25,7 +25,7 @@ type Dashboard = {
   recentTeachers: Person[]; activity: { action: string; courseTitle: string; occurredAt: string }[];
   upcomingLectures?: UpcomingLecture[];
   lecturesToday: number | null;
-  studentMetrics: { lessonsCompleted: number; present: number; absent: number; weeklyActivity?: DailyActivity[] } | null;
+  studentMetrics: { lessonsCompleted: number; present: number; absent: number; unmarked: number; weeklyActivity?: DailyActivity[] } | null;
 };
 
 const activityLabel: Record<string, string> = {
@@ -134,7 +134,7 @@ function LearningDashboard({ data, profile }: { data: Dashboard; profile: Profil
     ? [[Layers, 'Assigned courses', data.courses, myCourses], [Users, 'Students', data.students, '/teacher/students'],
       [CalendarDays, 'Lectures today', data.lecturesToday, '/teacher/live']]
     : [[Layers, 'Enrolled courses', data.courses, myCourses], [BookOpenCheck, 'Lessons completed', progress?.lessonsCompleted ?? null, myCourses],
-      [ChartColumn, 'Attendance', attendance, '/student/attendance']]} />;
+      [ChartColumn, progress?.unmarked ? `Attendance · ${progress.unmarked} unmarked` : 'Attendance', attendance, '/student/attendance']]} />;
   return <div className="role-dashboard">
     <PageHeading title={teacher ? 'Your teaching day' : `Welcome back, ${profile.name.split(/\s+/)[0]}`}
       eyebrow={teacher ? `Welcome back, ${profile.name.split(/\s+/)[0]}` : 'Student workspace'}

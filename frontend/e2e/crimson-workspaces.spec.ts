@@ -82,15 +82,17 @@ test('certificate gallery uses real eligibility and the original signed download
 test('attendance uses own published marks for the chart, excludes unmarked and keeps lecture links', async ({ page }, info) => {
   const dates = [-3, -2, -1, 3].map(offset => new Date(Date.now() + offset * 86_400_000).toISOString());
   await page.route('**/api/v1/student/attendance/lectures', route => route.fulfill({ json: dates.map((beginsAt, index) => ({
+    attendanceStatus: ['PRESENT', 'ABSENT', 'UNMARKED', 'UNMARKED'][index], courseCompleted: index !== 1,
     id: 601 + index, beginsAt, title: `Lesson ${index + 1}`, courseId: courses[index === 1 ? 1 : 0].id,
     courseTitle: courses[index === 1 ? 1 : 0].title, status: index === 3 ? 'SCHEDULED' : 'ENDED', durationMinutes: 30,
   })) }));
-  await page.route('**/api/v1/student/courses/81/live/601/attendance', route => route.fulfill({ json: [{ status: 'PRESENT' }] }));
-  await page.route('**/api/v1/student/courses/82/live/602/attendance', route => route.fulfill({ json: [{ status: 'ABSENT' }] }));
+  const markRequests: string[] = [];
+  page.on('request', request => { if (/\/api\/v1\/student\/courses\/\d+\/live\/\d+\/attendance$/.test(request.url())) markRequests.push(request.url()); });
   await page.goto('/student/attendance');
   await expect(page.getByRole('region', { name: 'Attendance at a glance' })).toContainText('50%');
   await expect(page.getByRole('link', { name: 'Lesson 4' })).toHaveAttribute('href', '/student/courses/81/live/604/attendance');
   await expect(page.getByRole('slider', { name: 'Explore attendance trend' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Completed (1)', exact: true })).toBeEnabled();
   for (const [width, height] of [[1600, 1000], [1440, 900]]) {
     await page.setViewportSize({ width, height });
     await page.screenshot({ fullPage: true, path: info.outputPath(`attendance-${width}.png`) });
@@ -100,4 +102,25 @@ test('attendance uses own published marks for the chart, excludes unmarked and k
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export report (CSV)' }).click();
   expect((await download).suggestedFilename()).toBe('ai-buddy-attendance.csv');
+  expect(markRequests).toEqual([]);
+});
+
+test('attendance navigation and browser history keep the signed-in workspace mounted', async ({ page }) => {
+  let sessionLoads = 0;
+  page.on('request', request => { if (request.url().endsWith('/api/v1/student/session')) sessionLoads++; });
+  await page.route('**/api/v1/student/dashboard', route => route.fulfill({ json: {
+    courses: 0, recentCourses: [], studentMetrics: null,
+  } }));
+  await page.goto('/student');
+  const nav = page.getByRole('navigation', { name: 'student workspace' });
+  await nav.waitFor();
+  await nav.evaluate(element => { element.dataset.navigationTest = 'mounted'; });
+  await nav.getByRole('link', { name: 'Attendance' }).click();
+  await expect(page.getByRole('heading', { name: 'Attendance', exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(nav.getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page');
+  await page.goForward();
+  await expect(nav.getByRole('link', { name: 'Attendance' })).toHaveAttribute('aria-current', 'page');
+  await expect(nav).toHaveAttribute('data-navigation-test', 'mounted');
+  expect(sessionLoads).toBe(1);
 });

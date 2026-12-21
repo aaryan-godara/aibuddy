@@ -20,10 +20,11 @@ import { ThemeToggle } from '../ThemeToggle';
 import { IdentityLayout } from '../identity/IdentityPages';
 import { StudentCollection } from './StudentCollections';
 
-const params = new URLSearchParams(location.search);
-const search = (params.get('q') ?? '').slice(0, 160);
-const before = params.get('before') ?? '0';
-const after = params.get('after') ?? '0';
+function listFilters() {
+  const params = new URLSearchParams(location.search);
+  return { search: (params.get('q') ?? '').slice(0, 160), before: params.get('before') ?? '0',
+    after: params.get('after') ?? '0', archived: params.get('archived') === 'true' };
+}
 
 type Assignment = { id: number; name: string; status: string; assigned: boolean };
 type Enrollment = { courseId: number; courseTitle: string; studentId: number; studentName: string; enrolledAt: string; status: string };
@@ -35,9 +36,10 @@ function query(path: string, values: Record<string, string>) {
 function List({ endpoint, path, title, profile, pickCourse, pickCertificate }: {
   endpoint: string; path: string; title: string; profile?: Profile; pickCourse?: boolean; pickCertificate?: boolean;
 }) {
+  const { search, before, archived: showArchived } = listFilters();
   const role = path === '/student/explore' ? undefined : profile?.role;
   const archiveView = path === '/admin/courses';
-  const archived = archiveView && params.get('archived') === 'true';
+  const archived = archiveView && showArchived;
   const filters = { q: search, ...(archiveView ? { archived: String(archived) } : {}) };
   const signatureScope = pickCertificate && (role === 'ADMIN' || role === 'TEACHER')
     ? role === 'ADMIN' ? 'admin' : 'teacher' : undefined;
@@ -166,7 +168,7 @@ export function CourseRoute({ path, profile }: { path: string; profile: Profile 
   if (path === `/${scope}/live` || path === `/${scope}/attendance`) {
     return <LiveCourses scope={scope} attendance={path.endsWith('/attendance')} />;
   }
-  const lecture = /^\/(teacher|admin)\/courses\/(\d+)\/live\/(\d+)$/.exec(path);
+  const lecture = /^\/(teacher|admin|student)\/courses\/(\d+)\/live\/(\d+)$/.exec(path);
   if (lecture) return <CourseLive scope={scope} course={lecture[2]} lecture={lecture[3]} />;
   const live = /^\/(teacher|student|admin)\/courses\/(\d+)\/live(?:\/(\d+)\/attendance(?:\/imports\/(\d+))?)?$/.exec(path);
   if (live) return live[3] ? <AttendancePage scope={scope} course={live[2]} lecture={live[3]} importId={live[4]} />
@@ -411,6 +413,7 @@ function CriterionField({ field, label, value }: { field: string; label: string;
 }
 
 function Assignments({ course }: { course: Course }) {
+  const { after } = listFilters();
   const path = `/admin/courses/${course.id}/teachers`;
   return <>
     <PageHeading title="Assign teachers" description={`${course.code} · ${course.title}`}>
@@ -438,6 +441,7 @@ function Assignments({ course }: { course: Course }) {
 }
 
 function Roster({ course }: { course: Course }) {
+  const { after, search } = listFilters();
   const path = `/teacher/courses/${course.id}/students`;
   return <>
     <PageHeading title="Course students" description={`${course.code} · ${course.title}`}>
@@ -454,24 +458,26 @@ function Roster({ course }: { course: Course }) {
 }
 
 function Students() {
+  const { after, search } = listFilters();
   const path = '/admin/students';
   return <>
     <PageHeading title="Students" />
     <PeopleSearch path={path} admin />
-    <Load<Person[]> endpoint={query(path, { after, q: search, status: accountStatus })}>{(rows) => <>
+    <Load<Person[]> endpoint={query(path, { after, q: search, status: accountStatus() })}>{(rows) => <>
       <PeopleTable rows={rows} admin />
-      <Paging previous={after !== '0' ? query(path, { q: search, status: accountStatus }) : undefined}
-        next={rows.length === 24 ? query(path, { q: search, status: accountStatus, after: String(rows.at(-1)!.id) }) : undefined} />
+      <Paging previous={after !== '0' ? query(path, { q: search, status: accountStatus() }) : undefined}
+        next={rows.length === 24 ? query(path, { q: search, status: accountStatus(), after: String(rows.at(-1)!.id) }) : undefined} />
     </>}</Load>
   </>;
 }
 
 function PeopleSearch({ path, admin }: { path: string; admin?: boolean }) {
+  const { search } = listFilters();
   return <form className="catalog-filter" action={path} role="search">
       <label>Search by student name or email<input name="q" type="search" maxLength={160} defaultValue={search} /></label>
     {admin && <AccountStatusFilter />}
     <button type="submit">Search</button>
-    {search && <a href={admin && accountStatus ? query(path, { status: accountStatus }) : path}>Clear search</a>}
+    {search && <a href={admin && accountStatus() ? query(path, { status: accountStatus() }) : path}>Clear search</a>}
   </form>;
 }
 

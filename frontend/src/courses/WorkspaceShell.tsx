@@ -74,14 +74,14 @@ export function WorkspaceShell({ profile, path, children }: {
         <form action={searchPath} role="search">
           <label className="workspace-search">
             <span aria-hidden="true" />
-            <input ref={search} name="q" type="search" aria-label="Search courses" placeholder="Search courses…" maxLength={160}
+            <input key={path + location.search} ref={search} name="q" type="search" aria-label="Search courses" placeholder="Search courses…" maxLength={160}
               defaultValue={new URLSearchParams(location.search).get('q') ?? ''} />
             <kbd aria-hidden="true">Ctrl K</kbd>
           </label>
         </form>
         <ThemeToggle />
         <NotificationBell current={path === '/notifications'} />
-        <details className="workspace-menu">
+        <details key={path + location.search} className="workspace-menu">
           <summary aria-label="Account menu">
             <ProfileAvatar profile={profile} />
             <span className="workspace-account-name">{profile.name}</span>

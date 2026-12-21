@@ -124,53 +124,25 @@ class CourseInsights {
                     WHERE c.status='PUBLISHED' AND (:course=0 OR c.id=:course)
                       AND (:student=0 OR e.student_id=:student) AND
                 """ + scopeRule(scope) + """
+                ), statuses AS (
+                    SELECT
+                """ + LearningMetrics.ATTENDANCE + """
+                    AS mark FROM roster r JOIN live_lectures l ON l.course_id=r.course_id AND l.status<>'CANCELLED'
+                    LEFT JOIN attendance_records a ON a.lecture_id=l.id AND a.student_id=r.student_id
                 ), attendance AS (
-                    SELECT COUNT(CASE WHEN a.status='PRESENT' THEN 1 END) AS present_count,
-                           COUNT(CASE WHEN a.status='ABSENT' THEN 1 END) AS absent_count,
-                           COUNT(CASE WHEN a.status='UNMARKED' THEN 1 END) AS unmarked_count
-                    FROM roster r JOIN live_lectures l ON l.course_id=r.course_id AND l.status<>'CANCELLED'
-                    JOIN attendance_records a ON a.lecture_id=l.id AND a.student_id=r.student_id
+                    SELECT COUNT(IF(mark='PRESENT',1,NULL)) AS present_count,
+                           COUNT(IF(mark='ABSENT',1,NULL)) AS absent_count,
+                           COUNT(IF(mark='UNMARKED',1,NULL)) AS unmarked_count FROM statuses
                 ), lesson_counts AS (
                     SELECT COUNT(*) AS lessons, COUNT(p.completed_at) AS completed_lessons
                     FROM roster r JOIN lessons l ON l.course_id=r.course_id
                     LEFT JOIN lesson_progress p ON p.lesson_id=l.id AND p.student_id=r.student_id
                     WHERE l.published_at IS NOT NULL AND l.deleted_at IS NULL
-                ), quiz_counts AS (
-                    SELECT COUNT(*) AS quizzes, SUM(submitted) AS submitted_quizzes,
-                           AVG(best_percent) AS average_quiz_percent
-                    FROM (
-                        SELECT score IS NOT NULL AS submitted, score * 100.0 / NULLIF(max_points,0) AS best_percent
-                        FROM (SELECT (SELECT MAX(a.score) FROM quiz_attempts a
-                            WHERE a.quiz_id=q.id AND a.student_id=r.student_id AND a.submitted_at IS NOT NULL
-                        ) AS score, COALESCE(q.max_points,JSON_LENGTH(q.questions)) AS max_points
-                        FROM roster r JOIN quizzes q ON q.course_id=r.course_id AND q.published_at IS NOT NULL AND q.deleted_at IS NULL
-                        ) online_quiz
-                        UNION ALL
-                        SELECT s.id IS NOT NULL, CASE WHEN s.released_at IS NOT NULL THEN s.marks*100.0/a.max_marks END
-                        FROM roster r JOIN assignments a ON a.course_id=r.course_id AND a.published_at IS NOT NULL AND a.deleted_at IS NULL
-                          AND a.assessment_kind='QUIZ'
-                        LEFT JOIN assignment_submissions s ON s.id=(
-                            SELECT latest.id FROM assignment_submissions latest
-                            WHERE latest.assignment_id=a.id AND latest.student_id=r.student_id
-                            ORDER BY latest.number DESC LIMIT 1
-                        )
-                    ) AS grades
-                ), assignment_counts AS (
-                    SELECT COUNT(*) AS assignments, COUNT(s.id) AS submitted_assignments,
-                           COUNT(s.released_at) AS released_assignments,
-                           AVG(CASE WHEN s.released_at IS NOT NULL
-                               THEN s.marks * 100.0 / NULLIF(a.max_marks,0) END) AS average_assignment_percent
-                    FROM roster r JOIN assignments a ON a.course_id=r.course_id AND a.published_at IS NOT NULL AND a.deleted_at IS NULL
-                      AND a.assessment_kind='ASSIGNMENT'
-                    LEFT JOIN assignment_submissions s ON s.id=(
-                        SELECT latest.id FROM assignment_submissions latest
-                        WHERE latest.assignment_id=a.id AND latest.student_id=r.student_id
-                        ORDER BY latest.number DESC LIMIT 1
-                    )
-                )
+                ),
+                """ + LearningMetrics.GRADES + "," + LearningMetrics.TOTALS + """
                 SELECT (SELECT COUNT(DISTINCT student_id) FROM roster) AS students,
-                       attendance.*, lesson_counts.*, quiz_counts.*, assignment_counts.*
-                FROM attendance CROSS JOIN lesson_counts CROSS JOIN quiz_counts CROSS JOIN assignment_counts
+                       attendance.*, lesson_counts.*, performance.*
+                FROM attendance CROSS JOIN lesson_counts CROSS JOIN performance
                 """).param("course", course).param("student", student), scope, actor)
                 .query((row, index) -> new Metrics(row.getLong("students"), row.getLong("present_count"),
                         row.getLong("absent_count"), row.getLong("unmarked_count"), row.getLong("completed_lessons"),
