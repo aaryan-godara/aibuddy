@@ -586,3 +586,31 @@
   .workspace-nav-item, .collection-card { transition: none; }
   .collection-card:hover { translate: none; }
 }
+
+/* Six learning metrics fill complete rows; the enrollment trend anchors both rows. */
+@media (min-width: 901px) {
+  .role-dashboard .analysis-grid:not(.analysis-grid-with-trend) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1251px) {
+  .admin-overview .analysis-grid-with-trend > .trend-card {
+    grid-row: span 2;
+    display: grid;
+    grid-template-rows: auto auto auto minmax(9rem, 1fr);
+  }
+  .admin-overview .analysis-grid-with-trend > .trend-card canvas {
+    height: 100%;
+    min-height: 0;
+  }
+  .admin-overview .analysis-grid-with-trend > :nth-last-child(-n+2) {
+    grid-column: span 2;
+  }
+}
+@media (min-width: 1050px) {
+  .role-dashboard .dashboard-progress:has(.weekly-activity) { align-items: stretch; }
+  .dashboard-progress .weekly-activity { display: flex; flex-direction: column; }
+  .dashboard-progress .weekly-activity-bars { flex: 1; }
+  .dashboard-progress .weekly-activity-bars li { display: flex; flex-direction: column; }
+  .dashboard-progress .weekly-activity-track { flex: 1; min-height: 5rem; }
+}
