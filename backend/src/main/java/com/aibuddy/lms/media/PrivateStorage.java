@@ -63,6 +63,13 @@ public class PrivateStorage {
                 .putObjectRequest(object -> object.bucket(bucket).key(key).contentType(type))).url().toString();
     }
 
+    String uploadUrl(String key, String type, long size, int expiresInSeconds) {
+        connect();
+        return signer.presignPutObject(request -> request.signatureDuration(Duration.ofSeconds(expiresInSeconds))
+                .putObjectRequest(object -> object.bucket(bucket).key(key).contentType(type).contentLength(size)))
+                .url().toString();
+    }
+
     public String readUrl(String key) {
         connect();
         return signer.presignGetObject(request -> request.signatureDuration(Duration.ofMinutes(3))

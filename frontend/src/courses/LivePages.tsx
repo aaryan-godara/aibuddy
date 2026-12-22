@@ -4,7 +4,7 @@ import { AuthForm } from '../identity/AuthForm';
 import { ApiError, get, post, postForm, put, remove } from '../identity/api';
 import { CourseCards, Load, PageHeading, Paging, Pill } from './course-ui';
 import type { Course } from './course-ui';
-import { LessonPlayer, uploadCourseVideo, VideoFileField, videoFile } from './LessonPages';
+import { LessonPlayer, uploadCourseVideo, VideoFileField, videoFile, VideoUploadForm } from './LessonPages';
 import type { Lesson } from './LessonPages';
 import { useWorkspaceCourses } from './CourseCarousel';
 import { AttendanceOverview, AttendanceSummary } from './AttendanceOverview';
@@ -277,20 +277,33 @@ function LectureEditor({ path, item, teacher = false }: { path: string; item?: M
 
 function CourseLectureVideos({ course, scope }: { course: string; scope: Scope }) {
   const base = `/${scope}/courses/${course}`;
+  if (scope === 'admin') return <Load<Course> endpoint={base}>{item =>
+    <RecordingFolder base={base} scope={scope} writable={item.status !== 'ARCHIVED'} />}</Load>;
+  return <RecordingFolder base={base} scope={scope} writable={scope === 'teacher'} />;
+}
+
+function RecordingFolder({ base, scope, writable }: { base: string; scope: Scope; writable: boolean }) {
   const after = new URLSearchParams(location.search).get('after') ?? '0';
   const [selected, setSelected] = useState<Lesson>();
   return <>
-    <PageHeading title="Live lecture videos">
+    <PageHeading title="Live lectures">
       <a className="button-outline" href={base}>Back to course</a>
       <a className="button-outline" href={`${base}/live`}>Live schedule</a>
     </PageHeading>
+    {writable && <section className="workspace-panel edit-panel">
+      <h2>Upload a recording</h2>
+      <Load<Lecture[]> endpoint={`${base}/live`}>{items => <RecordingUpload base={base}
+        lectures={items.filter(item => item.status !== 'CANCELLED')} />}</Load>
+    </section>}
     <section className="workspace-panel">
+      <h2>Recordings</h2>
       <Load<Lesson[]> endpoint={`${base}/lecture-videos?after=${encodeURIComponent(after)}${scope === 'admin' ? '&manage=true' : ''}`}>{items => <>
         {items.length ? <ul className="lesson-card-list">{items.map(item => <li key={item.id}>
           {scope === 'admin' && item.status === 'PUBLISHED' && <button type="button"
             onClick={() => setSelected(item)}>Play {item.title}</button>}
           <a href={`${base}/lessons/${item.id}`}><strong>{item.title}</strong>
             {scope !== 'student' && <Pill>{item.status.toLowerCase()}</Pill>}</a>
+          {writable && <a href={`${base}/lessons/${item.id}`} aria-label={`Manage recording: ${item.title}`}>Manage recording</a>}
         </li>)}</ul> : <p>No live lecture videos available.</p>}
         <Paging previous={after !== '0' ? `${base}/live?view=videos` : undefined}
           next={items.length === 50 ? `${base}/live?view=videos&after=${items.at(-1)!.id}` : undefined} />
@@ -302,32 +315,46 @@ function CourseLectureVideos({ course, scope }: { course: string; scope: Scope }
 
 type Recording = { id: number; title: string; status: string };
 
+function RecordingUpload({ base, lectures, fixedLecture }: {
+  base: string; lectures?: Lecture[]; fixedLecture?: { id: number; title: string };
+}) {
+  const [drafts, setDrafts] = useState<Record<number, number>>({});
+  if (!fixedLecture && !lectures?.length) return <p>Schedule a lecture before uploading its recording.</p>;
+  return <VideoUploadForm label={fixedLecture ? 'Upload lecture video' : 'Upload recording'} onSubmit={async (fields, progress) => {
+    const lecture = fixedLecture ?? lectures?.find(item => item.id === Number(fields.get('lecture')));
+    if (!lecture) throw new ApiError(400, 'Choose a lecture for this recording.');
+    const file = videoFile(fields);
+    const endpoint = `${base}/live/${lecture.id}/recordings`;
+    const id = drafts[lecture.id] ?? (await post<{ id: number }>(endpoint, { title: lecture.title })).id;
+    setDrafts(current => ({ ...current, [lecture.id]: id }));
+    const path = `${base}/lessons/${id}`;
+    await uploadCourseVideo(path, file, progress);
+    location.assign(path);
+  }}>
+    {!fixedLecture && <label>Live lecture<select name="lecture" defaultValue="" required>
+      <option value="" disabled>Select a lecture</option>
+      {lectures?.map(item => <option key={item.id} value={item.id}>
+        {item.title} · {formatIndiaTime(item.beginsAt)}
+      </option>)}
+    </select></label>}
+    <VideoFileField required />
+  </VideoUploadForm>;
+}
+
 function LectureVideo({ course, lecture, teacher }: { course: string; lecture: Lecture; teacher: boolean }) {
   const base = `/${teacher ? 'teacher' : 'student'}/courses/${course}`;
   const endpoint = `${base}/live/${lecture.id}/recordings`;
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState<number>();
-  const [revision, setRevision] = useState(0);
-  return <details className="lecture-video" onToggle={event => setOpen(event.currentTarget.open)}>
+  return <details className="lecture-video" onToggle={event => { if (event.currentTarget.open) setOpen(true); }}>
     <summary>{teacher ? 'Upload or manage lecture video' : 'Lecture video'}</summary>
     {open && <>
-      {teacher && <AuthForm label="Upload lecture video" onSubmit={async fields => {
-        const file = videoFile(fields);
-        const id = draft ?? (await post<{ id: number }>(endpoint, { title: lecture.title })).id;
-        setDraft(id);
-        const lessonPath = `${base}/lessons/${id}`;
-        await uploadCourseVideo(lessonPath, file);
-        setDraft(undefined);
-        setRevision(value => value + 1);
-        return 'Video uploaded. Open it to publish after processing.';
-      }}><VideoFileField required /></AuthForm>}
-      <Load<Recording[]> key={revision} endpoint={endpoint} refreshMs={5000}>{items => items.length ? <ul className="lesson-card-list">
+      {teacher && <RecordingUpload base={base} fixedLecture={lecture} />}
+      <Load<Recording[]> endpoint={endpoint} refreshMs={5000}>{items => items.length ? <ul className="lesson-card-list">
         {items.map(item => <li key={item.id}><a href={`${base}/lessons/${item.id}`}>
           <span aria-hidden="true">▶</span><div><strong>{item.title}</strong>
-          {teacher && <Pill>{item.status.toLowerCase()}</Pill>}</div>
+          {teacher && <><Pill>{item.status.toLowerCase()}</Pill><small>Manage recording</small></>}</div>
         </a></li>)}
       </ul> : <p>No lecture videos available.</p>}</Load>
-      {draft && <a href={`${base}/lessons/${draft}`}>Open saved video draft</a>}
     </>}
   </details>;
 }

@@ -1,14 +1,20 @@
 # AI Buddy project handoff
 
-**Checkpoint: 21 December 2026 (IST)**
+**Checkpoint: 22 December 2026 (IST)**
 
 ## Current state
 
-- Production runs in Mumbai on release `52d98b39` with database schema V30. Application source for the release is commit `810471c`; this handoff does not deploy anything.
-- The live app, media worker, HTTP checks and certificate renewal were verified at cutover. Legacy browser links redirect to Mumbai, while the former host's API and uploads are closed. No shutdown or further deployment is pending in this checkpoint.
+- Production runs at [lms.myaibuddy.in](https://lms.myaibuddy.in/) on Mumbai release `50960798` with database schema V32. The recording and favicon changes in this checkpoint match that release. V30 release `52d98b39` was rehearsed as an application rollback on the V32 schema.
+- The live app, media worker, HTTPS checks, favicon, and monitoring were verified at cutover. Legacy browser links redirect to the hostname; private media still requires signed URLs. The former production host remains fenced against writes.
 - Code, tests and implementation notes live in this repository. On the original workstation, **PROGRESS.md** adds the latest local notes and operational history. It is intentionally excluded from Git.
 
 ## Last work verified
+
+- The course's **Live lectures** folder lets assigned teachers and admins upload, edit, replace, and delete recordings. The browser reports upload and worker processing percentages separately. Published recordings stay available until a replacement is published.
+- Private staging accepted a signed 2,000,000,000-byte synthetic replacement, processed it, and let an enrolled student download and decode it after publication. A request over the limit and unsigned media requests were rejected. Staging and production backup restores were verified. Production public checks and upload preflight passed; no authenticated production upload or playback was run.
+- The original AI Buddy logo is served as the favicon over HTTPS. Local backend and frontend unit tests, frontend build/lint, and targeted browser fixtures passed.
+
+## Earlier benchmark
 
 - Repeated load tests on a disposable copy with fictional, already signed-in students. With staggered starts, 100 students completed all 200 journeys, with 95% within 1.92 seconds; 250 completed all 500, with 95% within 3.00 seconds. With simultaneous starts, 100 students completed all 200, with 95% within 2.79 seconds.
 - Six light Mumbai checks returned HTTP 200. These were not a production load test. The controlled tests did not measure simultaneous sign-ins, video playback, or uploads.

@@ -5,12 +5,13 @@ import { ApiError } from './api';
 type Props = {
   children?: ReactNode;
   label: string;
+  busyLabel?: string;
   submitDisabled?: boolean;
   secondaryAction?: { label: string; value: string };
   onSubmit: (fields: FormData) => Promise<string | void>;
 };
 
-export function AuthForm({ children, label, submitDisabled, secondaryAction, onSubmit }: Props) {
+export function AuthForm({ children, label, busyLabel = 'Please wait…', submitDisabled, secondaryAction, onSubmit }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -38,11 +39,11 @@ export function AuthForm({ children, label, submitDisabled, secondaryAction, onS
       <fieldset disabled={busy}>
         {children}
         {secondaryAction ? <div className="workspace-actions">
-          <button type="submit" disabled={submitDisabled}>{busy ? 'Please wait…' : label}</button>
+          <button type="submit" disabled={submitDisabled}>{busy ? busyLabel : label}</button>
           <button type="submit" disabled={submitDisabled} className="button-outline" name="formAction" value={secondaryAction.value}>
             {secondaryAction.label}
           </button>
-        </div> : <button type="submit" disabled={submitDisabled}>{busy ? 'Please wait…' : label}</button>}
+        </div> : <button type="submit" disabled={submitDisabled}>{busy ? busyLabel : label}</button>}
       </fieldset>
       {error && <p role="alert" className="form-error">{error}</p>}
       <p role="status" className="form-status">{success}</p>

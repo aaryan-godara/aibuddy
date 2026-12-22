@@ -132,12 +132,62 @@ test('course hub opens the lecture video folder directly and exposes attendance 
   await page.route(url => url.pathname === '/api/v1/teacher/courses/8/lecture-videos', route => route.fulfill({ json: [
     { id: 15, title: 'Network lecture replay', status: 'PUBLISHED' },
   ] }));
+  await page.route('**/api/v1/teacher/courses/8/live', route => route.fulfill({ json: [
+    { id: 4, title: 'Network lecture', beginsAt: '2026-12-12T08:00:00Z', status: 'COMPLETED' },
+  ] }));
+  await page.route('**/api/v1/teacher/courses/8/live/4/recordings', route => {
+    expect(route.request().postDataJSON()).toEqual({ title: 'Network lecture' });
+    return route.fulfill({ json: { id: 16 } });
+  });
+  await page.route('**/api/v1/teacher/courses/8/lessons/16/uploads', route => {
+    expect(route.request().postDataJSON()).toEqual({ contentType: 'video/mp4', size: 7 });
+    return route.fulfill({ json: { id: 20, url: '/fixture-video-upload', contentType: 'video/mp4' } });
+  });
+  await page.route('**/fixture-video-upload', route => {
+    expect(route.request().method()).toBe('PUT');
+    return route.fulfill({ status: 200 });
+  });
+  let finishUpload!: () => void;
+  const waitForProgress = new Promise<void>(resolve => { finishUpload = resolve; });
+  await page.route('**/api/v1/teacher/courses/8/lessons/16/uploads/20/complete', async route => {
+    await waitForProgress;
+    await route.fulfill({ json: {} });
+  });
+  const recording = { id: 16, kind: 'RECORDING', title: 'Network lecture', version: 1 };
+  let status = 'QUEUED';
+  let processingPercent = 0;
+  await page.route('**/api/v1/teacher/courses/8/lessons/16', route => route.fulfill({ json: {
+    ...recording, status, processingPercent,
+  } }));
   await page.goto('/teacher/courses/8');
   const tasks = page.getByRole('navigation', { name: 'Course tasks' });
   await expect(tasks.getByRole('link', { name: 'Attendance' })).toHaveAttribute('href', '/teacher/courses/8/live?view=attendance');
   await expect(tasks.getByRole('link', { name: 'Quizzes' })).toHaveAttribute('href', '/teacher/courses/8/assessments#quizzes');
   await tasks.getByRole('link', { name: 'Live lectures', exact: true }).click();
-  await expect(page.getByRole('link', { name: /Network lecture replay/ })).toHaveAttribute('href', '/teacher/courses/8/lessons/15');
+  await expect(page.getByRole('link', { name: /^Network lecture replay/ })).toHaveAttribute('href', '/teacher/courses/8/lessons/15');
+  await expect(page.getByRole('link', { name: 'Manage recording: Network lecture replay' })).toBeVisible();
+  await page.getByRole('combobox', { name: 'Live lecture' }).selectOption('4');
+  await page.getByLabel(/up to 2 GB/).setInputFiles({ name: 'recording.mp4', mimeType: 'video/mp4', buffer: Buffer.from('fixture') });
+  await page.getByRole('button', { name: 'Upload recording' }).click();
+  try {
+    await expect(page.getByRole('progressbar', { name: 'Video upload progress' })).toHaveAttribute('value', '100');
+    await expect(page.getByRole('button', { name: /Upload 100%/ })).toBeDisabled();
+  } finally {
+    finishUpload();
+  }
+  await expect(page).toHaveURL(/\/teacher\/courses\/8\/lessons\/16$/);
+  await expect(page.getByRole('heading', { name: 'Edit recording' })).toBeVisible();
+  await expect(page.getByText('Delete recording', { exact: true })).toBeVisible();
+  const processing = page.getByRole('progressbar', { name: 'Video processing progress' });
+  await expect(processing).toHaveAttribute('value', '0');
+  status = 'PROCESSING';
+  processingPercent = 57;
+  await expect(processing).toHaveAttribute('value', '57', { timeout: 8000 });
+  await expect(page.getByText('Processing video: 57%')).toBeVisible();
+  status = 'READY';
+  processingPercent = 100;
+  await expect(page.getByRole('button', { name: 'Publish recording' })).toBeVisible({ timeout: 7000 });
+  await expect(processing).toHaveCount(0);
 });
 
 test('teacher can set quiz points and switch a manual quiz to Google Forms', async ({ page }) => {

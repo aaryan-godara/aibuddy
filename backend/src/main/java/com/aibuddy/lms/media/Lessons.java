@@ -24,7 +24,9 @@ import com.aibuddy.lms.community.CourseNotifications;
 
 @Service
 public class Lessons {
-    static final long MAX_SIZE = 250L * 1024 * 1024;
+    static final long MAX_SIZE = 2_000_000_000L;
+    private static final long PROVIDER_MAX_SIZE = 250L * 1024 * 1024;
+    private static final int UPLOAD_SECONDS = 3600;
     private static final Set<String> VIDEO_TYPES = Set.of("video/mp4", "video/quicktime");
     record Input(@NotBlank @Size(max = 160) String title, @NotNull @Size(max = 4000) String description) {}
     record Update(@NotNull @Min(0) Long version, @NotBlank @Size(max = 160) String title,
@@ -32,11 +34,15 @@ public class Lessons {
     record Upload(@NotBlank String contentType, @Min(1) @Max(MAX_SIZE) long size) {}
     record Position(@Min(0) @Max(86400) int seconds, boolean completed) {}
     record Lesson(long id, long courseId, String title, String description, long version, String kind, String status,
-                  String failure, int seconds, boolean completed) {}
+                  String failure, int seconds, boolean completed, String replacementStatus, Integer processingPercent) {}
     record UploadGrant(long id, String url, String contentType, int expiresInSeconds) {}
     record Playback(String url, String posterUrl, int expiresInSeconds) {}
     private record Asset(String video,String poster) {}
-    private record Stored(long id, long course, long version, Long media, boolean published) {}
+    private record Stored(String kind, Long media, Long replacement, boolean published) {
+        Long pendingMedia() {
+            return published ? replacement : media;
+        }
+    }
     private record Incoming(String key, String type, long size, String status, boolean unexpired) {}
 
     private final JdbcClient db;
@@ -67,12 +73,19 @@ public class Lessons {
     Lesson detail(long course, long id, long actor, boolean teacher) {
         require(course, actor, teacher);
         return db.sql("""
-                SELECT l.*, m.status AS media_status, m.failure_code,
+                SELECT l.*, m.status AS media_status, m.failure_code, replacement.status AS replacement_status,
+                  CASE
+                    WHEN replacement.status IN ('QUEUED','PROCESSING') THEN replacement.processing_percent
+                    WHEN l.published_at IS NULL AND m.status IN ('QUEUED','PROCESSING') THEN m.processing_percent
+                  END AS processing_percent,
                   COALESCE(p.position_seconds,0) AS seconds,p.completed_at
                 FROM lessons l LEFT JOIN media_uploads m ON m.id=l.media_id
+                  LEFT JOIN media_uploads replacement ON replacement.id=l.replacement_media_id AND ?
                   LEFT JOIN lesson_progress p ON p.lesson_id=l.id AND p.student_id=?
                 WHERE l.course_id=? AND l.id=? AND l.deleted_at IS NULL AND (? OR l.published_at IS NOT NULL)
-                """).params(actor, course, id, teacher).query(Lessons::view).optional().orElseThrow(Lessons::missing);
+                """).params(teacher, actor, course, id, teacher)
+                .query((row, index) -> view(row, row.getString("replacement_status"),
+                        row.getObject("processing_percent", Integer.class))).optional().orElseThrow(Lessons::missing);
     }
 
     @Transactional
@@ -123,7 +136,7 @@ public class Lessons {
 
     @Transactional
     public long queueProviderRecording(long course,long lecture,long teacher,String title,String source,long size) {
-        if (!source.matches("source/[a-f0-9-]{36}") || size < 1 || size > MAX_SIZE) throw missing();
+        if (!source.matches("source/[a-f0-9-]{36}") || size < 1 || size > PROVIDER_MAX_SIZE) throw missing();
         long lesson = createRecording(course,lecture,teacher,title);
         var key=new GeneratedKeyHolder();
         db.sql("""
@@ -151,13 +164,12 @@ public class Lessons {
         int removed = db.sql("""
                 UPDATE lessons SET deleted_at=CURRENT_TIMESTAMP(6),deleted_by=?,version=version+1
                 WHERE course_id=? AND id=? AND deleted_at IS NULL
-                    AND (kind='LESSON' OR EXISTS(SELECT 1 FROM users WHERE id=? AND role='ADMIN'))
-                """).params(teacher, course, id, teacher).update();
+                """).params(teacher, course, id).update();
         if (removed != 1) throw missing();
         db.sql("""
                 UPDATE media_uploads SET status='FAILED',failure_code='LESSON_REMOVED',
                     finished_at=CURRENT_TIMESTAMP(6)
-                WHERE lesson_id=? AND status IN ('UPLOADING','QUEUED')
+                WHERE lesson_id=? AND status IN ('UPLOADING','QUEUED','PROCESSING')
                 """).param(id).update();
     }
 
@@ -168,29 +180,30 @@ public class Lessons {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose an MP4 or MOV video.");
         }
         Stored lesson = get(course, id, true);
-        if (lesson.published()) throw conflict("Published media cannot be replaced.");
-        if (lesson.media() != null && db.sql("""
+        if (lesson.published() && !lesson.kind().equals("RECORDING")) throw conflict("Published lesson media cannot be replaced.");
+        if (lesson.pendingMedia() != null && db.sql("""
                 SELECT EXISTS(SELECT 1 FROM media_uploads WHERE id=? AND status IN ('QUEUED','PROCESSING'))
-                """).param(lesson.media()).query(Boolean.class).single()) {
+                """).param(lesson.pendingMedia()).query(Boolean.class).single()) {
             throw conflict("This video is already processing.");
         }
         String source = "source/" + UUID.randomUUID();
-        String url = storage.uploadUrl(source, input.contentType());
+        String url = storage.uploadUrl(source, input.contentType(), input.size(), UPLOAD_SECONDS);
         var key = new GeneratedKeyHolder();
         db.sql("""
                 INSERT INTO media_uploads (lesson_id,uploader_id,source_key,content_type,byte_count,status,expires_at)
-                VALUES (?,?,?,?,?,'UPLOADING',TIMESTAMPADD(MINUTE,10,CURRENT_TIMESTAMP(6)))
-                """).params(id, actor, source, input.contentType(), input.size()).update(key, "id");
+                VALUES (?,?,?,?,?,'UPLOADING',TIMESTAMPADD(SECOND,?,CURRENT_TIMESTAMP(6)))
+                """).params(id, actor, source, input.contentType(), input.size(), UPLOAD_SECONDS).update(key, "id");
         long uploadId = key.getKey().longValue();
-        db.sql("UPDATE lessons SET media_id=?,version=version+1 WHERE id=?").params(uploadId, id).update();
-        return new UploadGrant(uploadId, url, input.contentType(), 600);
+        db.sql(lesson.published() ? "UPDATE lessons SET replacement_media_id=?,version=version+1 WHERE id=?"
+                : "UPDATE lessons SET media_id=?,version=version+1 WHERE id=?").params(uploadId, id).update();
+        return new UploadGrant(uploadId, url, input.contentType(), UPLOAD_SECONDS);
     }
 
     @Transactional
     public Lesson complete(long course, long id, long upload, long actor) {
         access.staff(course, actor, true);
         Stored lesson = get(course, id, true);
-        if (lesson.media() == null || lesson.media() != upload) throw missing();
+        if (lesson.pendingMedia() == null || lesson.pendingMedia() != upload) throw missing();
         Incoming incoming = db.sql("""
                 SELECT source_key,content_type,byte_count,status,expires_at > CURRENT_TIMESTAMP(6) AS unexpired
                 FROM media_uploads WHERE id=? AND lesson_id=? AND uploader_id=?
@@ -211,11 +224,17 @@ public class Lessons {
     public Lesson publish(long course, long id, long actor) {
         access.staff(course, actor, true);
         Stored lesson = get(course, id, true);
-        if (lesson.published()) return detail(course, id, actor, true);
-        if (lesson.media() == null || !db.sql("""
+        if (lesson.published() && lesson.replacement() == null) return detail(course, id, actor, true);
+        if (lesson.pendingMedia() == null || !db.sql("""
                 SELECT EXISTS(SELECT 1 FROM media_uploads WHERE id=? AND lesson_id=? AND status='READY')
-                """).params(lesson.media(), id).query(Boolean.class).single()) {
+                """).params(lesson.pendingMedia(), id).query(Boolean.class).single()) {
             throw conflict("The video must finish processing before publication.");
+        }
+        if (lesson.published()) {
+            db.sql("""
+                    UPDATE lessons SET media_id=replacement_media_id,replacement_media_id=NULL,version=version+1 WHERE id=?
+                    """).param(id).update();
+            return detail(course, id, actor, true);
         }
         db.sql("UPDATE lessons SET published_at=CURRENT_TIMESTAMP(6),version=version+1 WHERE id=?").param(id).update();
         db.sql("""
@@ -274,20 +293,25 @@ public class Lessons {
     }
 
     private Stored get(long course, long id, boolean lock) {
-        return db.sql("SELECT id,course_id,version,media_id,published_at FROM lessons WHERE course_id=? AND id=? AND deleted_at IS NULL"
+        return db.sql("SELECT kind,media_id,replacement_media_id,published_at FROM lessons WHERE course_id=? AND id=? AND deleted_at IS NULL"
                         + (lock ? " FOR UPDATE" : "")).params(course, id).query((row, index) ->
-                new Stored(row.getLong(1), row.getLong(2), row.getLong(3),
-                        row.getObject(4, Long.class), row.getTimestamp(5) != null))
+                new Stored(row.getString(1), row.getObject(2, Long.class), row.getObject(3, Long.class),
+                        row.getTimestamp(4) != null))
                 .optional().orElseThrow(Lessons::missing);
     }
 
     private static Lesson view(ResultSet row, int index) throws SQLException {
+        return view(row, null, null);
+    }
+
+    private static Lesson view(ResultSet row, String replacementStatus, Integer processingPercent) throws SQLException {
         Timestamp published = row.getTimestamp("published_at");
         String state = row.getString("media_status");
         return new Lesson(row.getLong("id"), row.getLong("course_id"), row.getString("title"),
                 row.getString("description"), row.getLong("version"), row.getString("kind"),
                 published != null ? "PUBLISHED" : state == null ? "DRAFT" : state,
-                row.getString("failure_code"), row.getInt("seconds"), row.getTimestamp("completed_at") != null);
+                row.getString("failure_code"), row.getInt("seconds"), row.getTimestamp("completed_at") != null,
+                replacementStatus, processingPercent);
     }
 
     static ResponseStatusException missing() {

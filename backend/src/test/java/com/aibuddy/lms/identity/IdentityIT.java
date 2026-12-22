@@ -847,6 +847,66 @@ class IdentityIT {
     }
 
     @Test
+    void staffUploadEditReplaceAndDeleteCourseRecordings() throws Exception {
+        try (var admin = new Client(); var teacher = new Client(); var student = new Client()) {
+            var fixture = learningFixture(admin, teacher, student);
+            String t = "/teacher/courses/" + fixture.course();
+            String s = "/student/courses/" + fixture.course();
+            var meeting = teacher.post(t + "/live", Map.of("title", "Manual lecture", "description", "",
+                    "beginsAt", Instant.now().plusSeconds(180).toString(), "durationMinutes", 45,
+                    "manualJoinUrl", "https://zoom.us/j/123456789"));
+            assertThat(meeting.statusCode()).isEqualTo(200);
+            long lecture = JSON.readTree(meeting.body()).path("id").asLong();
+            var recordingDraft = teacher.post(t + "/live/" + lecture + "/recordings", Map.of("title", "Manual recording"));
+            assertThat(recordingDraft.statusCode()).isEqualTo(200);
+            long recordingId = JSON.readTree(recordingDraft.body()).path("id").asLong();
+            byte[] testBytes = "upload-fixture".getBytes(StandardCharsets.UTF_8);
+            String recordingPath = "/lessons/" + recordingId;
+            assertThat(teacher.put(t + recordingPath, Map.of("title", "Edited recording", "description", "Lecture notes",
+                    "version", 0)).body()).contains("Edited recording", "Lecture notes");
+            assertThat(teacher.post(t + recordingPath + "/uploads", Map.of("contentType", "video/mp4",
+                    "size", 2_000_000_001L)).statusCode()).isEqualTo(400);
+            var maximum = teacher.post(t + recordingPath + "/uploads", Map.of("contentType", "video/mp4",
+                    "size", 2_000_000_000L));
+            assertThat(maximum.statusCode()).isEqualTo(200);
+            long original = JSON.readTree(maximum.body()).path("id").asLong();
+            db.sql("UPDATE media_uploads SET status='READY',playback_key=? WHERE id=?")
+                    .params("playback/" + UUID.randomUUID() + ".mp4", original).update();
+            assertThat(teacher.post(t + recordingPath + "/publish", null).statusCode()).isEqualTo(200);
+            assertThat(student.get(s + "/lecture-videos").body()).contains("Edited recording");
+            var playback = student.get(s + recordingPath + "/playback");
+            assertThat(playback.statusCode()).isEqualTo(200);
+
+            var replacementGrant = admin.post("/admin/courses/" + fixture.course() + recordingPath + "/uploads",
+                    Map.of("contentType", "video/mp4", "size", testBytes.length));
+            assertThat(replacementGrant.statusCode()).isEqualTo(200);
+            var replacement = JSON.readTree(replacementGrant.body());
+            long replacementId = replacement.path("id").asLong();
+            try (var http = HttpClient.newHttpClient()) {
+                assertThat(send(http, HttpRequest.newBuilder(URI.create(replacement.path("url").asString()))
+                        .header("Content-Type", "video/mp4").PUT(HttpRequest.BodyPublishers.ofByteArray(testBytes)))
+                        .statusCode()).isBetween(200, 299);
+            }
+            assertThat(admin.post("/admin/courses/" + fixture.course() + recordingPath + "/uploads/" + replacementId
+                    + "/complete", null).body()).contains("\"replacementStatus\":\"QUEUED\"");
+            assertThat(teacher.post(t + recordingPath + "/publish", null).statusCode()).isEqualTo(409);
+            assertThat(student.get(s + recordingPath + "/playback").statusCode()).isEqualTo(200);
+            assertThat(student.get(s + recordingPath).body()).doesNotContain("QUEUED");
+            assertThat(db.sql("SELECT media_id FROM lessons WHERE id=?").param(recordingId).query(Long.class).single())
+                    .isEqualTo(original);
+            db.sql("UPDATE media_uploads SET status='READY',playback_key=? WHERE id=?")
+                    .params("playback/" + UUID.randomUUID() + ".mp4", replacementId).update();
+            assertThat(teacher.post(t + recordingPath + "/publish", null).statusCode()).isEqualTo(200);
+            assertThat(db.sql("SELECT media_id FROM lessons WHERE id=?").param(recordingId).query(Long.class).single())
+                    .isEqualTo(replacementId);
+            assertThat(student.delete(t + recordingPath).statusCode()).isEqualTo(403);
+            assertThat(teacher.delete(t + recordingPath).statusCode()).isEqualTo(204);
+            assertThat(student.get(s + recordingPath + "/playback").statusCode()).isEqualTo(404);
+            assertThat(student.get(s + "/lecture-videos").body()).isEqualTo("[]");
+        }
+    }
+
+    @Test
     void lessonsRemainPrivateUntilReadyAndAttendancePublishesAtomically() throws Exception {
         try (var admin = new Client(); var teacher = new Client(); var student = new Client();
              var stranger = new Client()) {

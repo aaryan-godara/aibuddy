@@ -80,6 +80,8 @@ docker compose --env-file .env -f infra/compose.dev.yml -f infra/compose.worker.
 
 The worker needs current ClamAV signatures. Videos must finish processing before they can be published. Without configured Zoom credentials, use manual lecture scheduling and recording upload.
 
+For manual uploads, open the course's **Live lectures** folder and select the lecture. Staff can upload MP4 or MOV files up to 2 GB (2,000,000,000 bytes). A replacement for a published recording stays private until staff publish it. On deployments that proxy signed uploads, allow 2,000,000,000 bytes on the private storage route and stream the request body; the application API body limit is unchanged. Verify a near-limit upload, processing, and playback in staging before release.
+
 ## Test and stop
 
 - Backend: with local infrastructure running, use `./mvnw verify` (Windows: `.\mvnw.cmd verify`) from `backend` with `SPRING_PROFILES_ACTIVE=local`. Integration tests use Docker and local Mailpit.

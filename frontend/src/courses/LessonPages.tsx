@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { AuthForm } from '../identity/AuthForm';
 import { ApiError, get, post, put, remove } from '../identity/api';
 import { Cover, CourseCards, Load, PageHeading, Pill, Paging } from './course-ui';
@@ -7,7 +8,8 @@ import type { Course } from './course-ui';
 export type Lesson = { id: number; courseId: number; title: string; description: string; version: number;
   kind: 'LESSON' | 'RECORDING';
   status: 'DRAFT' | 'UPLOADING' | 'QUEUED' | 'PROCESSING' | 'READY' | 'PUBLISHED' | 'FAILED';
-  failure: string | null; seconds: number; completed: boolean };
+  failure: string | null; seconds: number; completed: boolean;
+  replacementStatus?: Lesson['status'] | null; processingPercent?: number | null };
 
 type Playback = { url: string; posterUrl: string | null };
 const privateVideoControls = {
@@ -219,20 +221,20 @@ function ScopedLessonRoute({ course, id, scope, readOnly = false }: {
 function CreateLesson({ endpoint }: { endpoint: string }) {
   const [draft, setDraft] = useState<Lesson>();
   return <>
-    <AuthForm label="Save draft" onSubmit={async fields => {
+    <VideoUploadForm label="Save draft" onSubmit={async (fields, progress) => {
       const file = videoFile(fields, false);
       const input = { title: fields.get('title'), description: fields.get('description') };
       const lesson = draft ? await put<Lesson>(`${endpoint}/${draft.id}`, { ...input, version: draft.version })
         : await post<Lesson>(endpoint, input);
       setDraft(lesson);
-      if (file) await uploadCourseVideo(`${endpoint}/${lesson.id}`, file);
+      if (file) await uploadCourseVideo(`${endpoint}/${lesson.id}`, file, progress);
       location.assign(`${endpoint}/${lesson.id}`);
     }}>
       <label>Lesson title<input name="title" maxLength={160} required /></label>
       <label>Description<textarea name="description" rows={4} maxLength={4000} /></label>
       <VideoFileField />
       <p className="muted">Choose a video to upload while saving, or leave it blank to save a draft.</p>
-    </AuthForm>
+    </VideoUploadForm>
     {draft && <p><a href={`${endpoint}/${draft.id}`}>Open saved draft</a></p>}
   </>;
 }
@@ -241,7 +243,7 @@ function LessonFields({ lesson, onSave }: { lesson: Lesson; onSave: (input: obje
   return <AuthForm label="Save changes" onSubmit={async (fields) => {
     await onSave({ title: fields.get('title'), description: fields.get('description') });
   }}>
-    <label>Lesson title<input name="title" defaultValue={lesson.title} maxLength={160} required /></label>
+    <label>Title<input name="title" defaultValue={lesson.title} maxLength={160} required /></label>
     <label>Description<textarea name="description" rows={4} defaultValue={lesson.description} maxLength={4000} /></label>
   </AuthForm>;
 }
@@ -252,29 +254,52 @@ function LessonDetail({ lesson: initialLesson, endpoint, coursePath, scope, read
   const teacher = scope !== 'student';
   const name = initialLesson.kind === 'RECORDING' ? 'recording' : 'lesson';
   const [lesson, setLesson] = useState(initialLesson);
-  const processing = ['QUEUED', 'PROCESSING'].includes(lesson.status);
+  const videoStatus = lesson.replacementStatus ?? lesson.status;
+  const processing = ['QUEUED', 'PROCESSING'].includes(videoStatus);
+  useEffect(() => {
+    if (!teacher || !processing) return;
+    let active = true;
+    const timer = window.setInterval(() => {
+      void get<Lesson>(endpoint).then(item => { if (active) setLesson(item); }).catch(() => {});
+    }, 5000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [endpoint, processing, teacher]);
   return <>
     <PageHeading title={lesson.title} description={lesson.description}>
-      <a className="button-outline" href={coursePath}>Back to course</a>
+      <a className="button-outline" href={name === 'recording' ? coursePath + '/live?view=videos' : coursePath}>
+        {name === 'recording' ? 'Back to Live lectures' : 'Back to course'}
+      </a>
     </PageHeading>
     {!teacher ? <LessonPlayer endpoint={endpoint} lesson={lesson} student /> :
       <div className="dashboard-grid teacher-lesson-grid">
         <section className="workspace-panel edit-panel">
           <header className="panel-heading">
-            <h2>Lesson video</h2>
-            <span role="status"><Pill tone={lesson.status === 'PUBLISHED' ? 'positive' : ''}>
-              {titleByState[lesson.status]}
+            <h2>{name === 'recording' ? 'Recording video' : 'Lesson video'}</h2>
+            <span role="status"><Pill tone={videoStatus === 'PUBLISHED' ? 'positive' : ''}>
+              {lesson.replacementStatus ? 'Replacement: ' : ''}{titleByState[videoStatus]}
             </Pill></span>
           </header>
-          {processing && <><p>The lesson remains hidden until processing finishes and you publish it.</p>
-            <button type="button" onClick={() => location.reload()}>Refresh status</button></>}
-          {lesson.status === 'FAILED' && <p role="alert">The video could not be processed. Upload a supported file to retry.</p>}
+          {processing && <>
+            <progress aria-label="Video processing progress" max={100} value={lesson.processingPercent ?? 0} />
+            <p role="status">{videoStatus === 'QUEUED' ? 'Queued for processing'
+              : `Processing video: ${lesson.processingPercent ?? 0}%`}</p>
+            <p>{lesson.replacementStatus ? 'Students can still watch the current recording.'
+              : 'Publish the video after processing finishes to make it available to students.'}</p>
+          </>}
+          {videoStatus === 'FAILED' && <p role="alert">The video could not be processed. Upload a supported file to retry.</p>}
           {!readOnly && !processing && !['READY', 'PUBLISHED'].includes(lesson.status)
             && <VideoUpload endpoint={endpoint} />}
-          {!readOnly && lesson.status === 'READY' && <AuthForm label="Publish lesson" onSubmit={async () => {
+          {!readOnly && videoStatus === 'READY' && <AuthForm
+            label={lesson.replacementStatus ? 'Publish replacement' : `Publish ${name}`} onSubmit={async () => {
             setLesson(await post<Lesson>(`${endpoint}/publish`));
           }} />}
-          {lesson.status === 'PUBLISHED' && <LessonPlayer endpoint={endpoint} lesson={lesson} autoPlay />}
+          {lesson.status === 'PUBLISHED' && <LessonPlayer key={lesson.version} endpoint={endpoint} lesson={lesson} autoPlay />}
+          {!readOnly && name === 'recording' && lesson.status === 'PUBLISHED' && !processing
+            && videoStatus !== 'READY' && <details>
+              <summary>Replace video</summary>
+              <p>The current recording stays available until you publish its replacement.</p>
+              <VideoUpload endpoint={endpoint} label="Upload replacement" />
+            </details>}
         </section>
         {!readOnly && <section className="workspace-panel edit-panel">
           <h2>Edit {name}</h2>
@@ -282,31 +307,53 @@ function LessonDetail({ lesson: initialLesson, endpoint, coursePath, scope, read
             await put(endpoint, { ...input, version: lesson.version });
             location.reload();
           }} />
-          {(name === 'lesson' || scope === 'admin') && <details className="lesson-delete">
+          <details className="lesson-delete">
             <summary>Delete {name}</summary>
             <p>This removes the {name} from the course and hides it from students. History is retained.</p>
             <AuthForm label={`Confirm delete ${name}`} onSubmit={async () => {
-              if (scope === 'admin' && !confirm(`Delete this ${name}? Students will no longer be able to open it.`)) return;
+              if ((name === 'recording' || scope === 'admin')
+                && !confirm(`Delete this ${name}? Students will no longer be able to open it.`)) return;
               await remove(endpoint);
               location.assign(name === 'recording' ? coursePath + '/live?view=videos' : coursePath);
             }} />
-          </details>}
+          </details>
         </section>}
       </div>}
   </>;
 }
 
-function VideoUpload({ endpoint }: { endpoint: string }) {
-  return <AuthForm label="Upload video" onSubmit={async (fields) => {
-    await uploadCourseVideo(endpoint, videoFile(fields));
+function VideoUpload({ endpoint, label = 'Upload video' }: { endpoint: string; label?: string }) {
+  return <VideoUploadForm label={label} onSubmit={async (fields, progress) => {
+    await uploadCourseVideo(endpoint, videoFile(fields), progress);
     location.reload();
   }}>
     <VideoFileField required />
+  </VideoUploadForm>;
+}
+
+export function VideoUploadForm({ children, label, onSubmit }: {
+  children: ReactNode; label: string;
+  onSubmit: (fields: FormData, progress: (percent: number) => void) => Promise<string | void>;
+}) {
+  const [progress, setProgress] = useState<number>();
+  return <AuthForm label={label} busyLabel={progress === undefined ? 'Preparing upload…'
+    : progress === 100 ? 'Upload 100% · Finalizing…' : `Uploading ${progress}%`}
+    onSubmit={async fields => {
+      try {
+        return await onSubmit(fields, setProgress);
+      } finally {
+        setProgress(undefined);
+      }
+    }}>
+    {children}
+    {progress !== undefined && <progress aria-label="Video upload progress" max={100} value={progress} />}
   </AuthForm>;
 }
 
+const maxVideoBytes = 2_000_000_000;
+
 export function VideoFileField({ required = false }: { required?: boolean }) {
-  return <label>Video file (MP4 or MOV, up to 250 MiB)
+  return <label>Video file (MP4 or MOV, up to 2 GB)
     <input type="file" name="video" accept="video/mp4,video/quicktime,.mp4,.mov" required={required} />
   </label>;
 }
@@ -316,17 +363,28 @@ export function videoFile(fields: FormData, required: false): File | null;
 export function videoFile(fields: FormData, required = true) {
   const file = fields.get('video');
   if (!required && (!(file instanceof File) || !file.name)) return null;
-  if (!(file instanceof File) || !file.size || file.size > 250 * 1024 * 1024 || !/\.(mp4|mov)$/i.test(file.name)) {
-    throw new ApiError(400, 'Choose an MP4 or MOV file up to 250 MiB.');
+  if (!(file instanceof File) || !file.size || file.size > maxVideoBytes || !/\.(mp4|mov)$/i.test(file.name)) {
+    throw new ApiError(400, 'Choose an MP4 or MOV file up to 2 GB.');
   }
   return file;
 }
 
-export async function uploadCourseVideo(endpoint: string, file: File) {
+export async function uploadCourseVideo(endpoint: string, file: File, progress: (percent: number) => void) {
   const contentType = /\.mov$/i.test(file.name) ? 'video/quicktime' : 'video/mp4';
   const grant = await post<{ id: number; url: string; contentType: string }>(`${endpoint}/uploads`, { contentType, size: file.size });
-  const uploaded = await fetch(grant.url, { method: 'PUT', headers: { 'Content-Type': grant.contentType }, body: file });
-  if (!uploaded.ok) throw new ApiError(uploaded.status, 'Upload failed. Try again with a new upload.');
+  await new Promise<void>((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    const fail = () => reject(new ApiError(request.status, 'Upload failed. Try again with a new upload.'));
+    request.upload.onprogress = event => progress(Math.min(100, Math.floor(event.loaded * 100 / file.size)));
+    request.onload = () => request.status >= 200 && request.status < 300 ? resolve() : fail();
+    request.onerror = fail;
+    request.onabort = fail;
+    request.open('PUT', grant.url);
+    request.setRequestHeader('Content-Type', grant.contentType);
+    progress(0);
+    request.send(file);
+  });
+  progress(100);
   await post(`${endpoint}/uploads/${grant.id}/complete`);
 }
 

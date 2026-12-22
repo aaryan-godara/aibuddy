@@ -1,5 +1,6 @@
 import { formatIndiaDate } from '../india-time';
 import { useState } from 'react';
+import { Folder } from 'lucide-react';
 import { AuthForm } from '../identity/AuthForm';
 import { post, postForm, put, putForm, remove } from '../identity/api';
 import type { Profile, Role } from '../identity/api';
@@ -310,6 +311,7 @@ function CourseTasks({ course, role }: { course: Course; role: Role }) {
   if (role === 'STUDENT') tasks.push(['Progress', '/assessments']);
   return <nav className="course-task-grid" aria-label="Course tasks">
     {tasks.map(([label, path]) => <a className="workspace-panel course-task" key={label} href={base + path}>
+      {path === '/live?view=videos' && <Folder size={18} aria-hidden="true" />}
       {label}<span aria-hidden="true">→</span>
     </a>)}
   </nav>;
