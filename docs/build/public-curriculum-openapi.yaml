@@ -1,0 +1,31 @@
+openapi: 3.1.0
+info:
+  title: AI Buddy public course curriculum
+  version: 1.0.0
+paths:
+  /api/v1/courses/{id}/curriculum:
+    get:
+      summary: Download the curriculum PDF for a published course
+      description: Does not require sign-in. Does not expose lesson, recording, or submission files.
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Curriculum PDF delivered as an attachment with Cache-Control no-store.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: The course is not public or has no curriculum PDF.

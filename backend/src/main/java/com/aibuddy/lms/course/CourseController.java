@@ -154,13 +154,22 @@ class CourseController {
                 curriculumPdf(curriculum),removeCurriculum);
     }
 
+    @GetMapping("/courses/{id}/curriculum")
+    ResponseEntity<byte[]> publicCurriculum(@PathVariable long id) {
+        return curriculumResponse(courses.curriculum(Scope.PUBLIC, null, id));
+    }
+
     @GetMapping("/{role:admin|teacher|student}/courses/{id}/curriculum")
     ResponseEntity<byte[]> curriculum(@PathVariable String role,@PathVariable long id,
                                       @AuthenticationPrincipal SessionIdentity actor) {
         var scope = Scope.valueOf(role.toUpperCase(java.util.Locale.ROOT));
+        return curriculumResponse(courses.curriculum(scope, actor.id(), id));
+    }
+
+    private static ResponseEntity<byte[]> curriculumResponse(byte[] bytes) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.APPLICATION_PDF)
                 .header("Content-Disposition", "attachment; filename=course-curriculum.pdf")
-                .body(courses.curriculum(scope, actor.id(), id));
+                .body(bytes);
     }
 
     private static byte[] curriculumPdf(MultipartFile file) {

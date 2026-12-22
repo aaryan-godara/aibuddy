@@ -12,6 +12,7 @@ import { AdminMaintenance, MaintenanceHistory } from '../courses/MaintenancePage
 import { ProfilePage } from './ProfilePage';
 import { AccountStatusFilter, accountStatus } from '../courses/AdminAccounts';
 import { AdministratorDirectory } from './AdministratorDirectory';
+import { ActivationReminder } from './ActivationReminder';
 
 function requiredRole(path: string): Role | undefined {
   if (/^\/student(?:\/|$)/.test(path)) return 'STUDENT';
@@ -156,7 +157,7 @@ function TeacherInvitation() {
     <section className="workspace-panel edit-panel">
       <AuthForm label="Send invitation" onSubmit={async (fields) => {
         await post<Profile>('/admin/teachers', { name: fields.get('name'), email: fields.get('email') });
-        return 'Invitation created. Check delivery in the local inbox when testing.';
+        return 'Invitation created. The teacher should check their email for the activation link.';
       }}><NameField /><EmailField newAddress /></AuthForm>
       <a className="return-link" href="/admin/teachers">Back to teachers</a>
     </section>
@@ -202,10 +203,13 @@ function TeacherDirectory() {
         : <ul className="teacher-list">{rows.map((teacher) => <li key={teacher.id}>
           <strong><a href={`/admin/teachers/${teacher.id}`}>{teacher.name}</a></strong>
           <p>{teacher.email} · {teacher.status === 'ACTIVE' ? 'Active' : teacher.status === 'DISABLED' ? 'Disabled' : 'Pending'}</p>
-          {teacher.status === 'PENDING' && <AuthForm label="Resend invitation" onSubmit={async () => {
-            await post(`/admin/teachers/${teacher.id}/resend-invitation`);
-            return 'A new invitation was requested.';
-          }} />}
+          {teacher.status === 'PENDING' && <div className="workspace-actions">
+            <ActivationReminder accountPath={`/admin/teachers/${teacher.id}`} />
+            <AuthForm label="Resend invitation" onSubmit={async () => {
+              await post(`/admin/teachers/${teacher.id}/resend-invitation`);
+              return 'A new invitation was requested.';
+            }} />
+          </div>}
 
         </li>)}</ul>}
     {rows?.length === 25 && <button type="button" onClick={() => {

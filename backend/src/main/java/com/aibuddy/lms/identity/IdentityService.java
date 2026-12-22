@@ -21,6 +21,7 @@ import static com.aibuddy.lms.identity.IdentityStore.Account;
 @Service
 class IdentityService {
     record IdentityEmail(String recipient, Purpose purpose, String rawToken) {}
+    record ActivationReminderEmail(String recipient, Role role) {}
     record SignedIn(Account account, String displacedDevice) {}
     record AdminInvitationEmail(String recipient, String rawToken, String temporaryPassword) {
         @Override
@@ -127,6 +128,27 @@ class IdentityService {
         store.replacePendingPassword(id, passwords.encode(temporary));
         issueAdminInvitation(account, temporary);
         store.audit(issuer, id, "ADMIN_REINVITED");
+    }
+
+    @Transactional
+    public void remindActivation(long issuer, long id, Role role) {
+        Account account;
+        if (role == Role.ADMIN) {
+            account = managedAdministrator(issuer, id);
+        } else {
+            requireActiveAdmin(issuer);
+            account = store.lockById(id).filter(user -> user.role() == Role.TEACHER).orElse(null);
+        }
+        if (account == null || account.status() != Status.PENDING) {
+            throw new IdentityProblem(HttpStatus.NOT_FOUND, "INVITATION_NOT_FOUND",
+                    "No pending invitation for that account.");
+        }
+        if (!store.hasActiveInvitation(id)) {
+            throw new IdentityProblem(HttpStatus.CONFLICT, "INVITATION_EXPIRED",
+                    "The invitation is no longer valid. Resend it to issue a new activation link.");
+        }
+        events.publishEvent(new ActivationReminderEmail(account.email(), role));
+        store.audit(issuer, id, role.name() + "_ACTIVATION_REMINDER");
     }
 
     @Transactional

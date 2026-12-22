@@ -198,7 +198,7 @@ class IdentityIT {
     }
 
     @Test
-    void administratorInvitationRequiresPasswordChangeAndOnlyOwnerCanRemoveAdmins() {
+    void administratorInvitationRequiresPasswordChangeAndOnlyOwnerCanRemoveAdmins() throws InterruptedException {
         String directory = "/admin/administrators";
         String email = uniqueEmail();
         String temporary = UUID.randomUUID().toString();
@@ -222,6 +222,12 @@ class IdentityIT {
             assertThat(owner.post(directory + "/" + id + "/resend-invitation", Map.of("temporaryPassword", rotated))
                     .statusCode()).isEqualTo(202);
             String token = mailToken(email, subject, firstToken, "Temporary password: " + rotated);
+            String reminder = directory + "/" + id + "/activation-reminder";
+            assertThat(guest.post(reminder, null).statusCode()).isEqualTo(401);
+            assertThat(owner.postWithoutCsrf(reminder, null).statusCode()).isEqualTo(403);
+            assertThat(owner.post(reminder, null).statusCode()).isEqualTo(202);
+            assertThat(notificationMail(email, "Reminder: Activate your AI Buddy administrator account",
+                    "Use the temporary password from that invitation.")).doesNotContain(token, rotated);
             var activation = AUTH + "/activate-admin";
             assertThat(delegate.post(activation, Map.of("token", firstToken, "temporaryPassword", temporary,
                     "password", NEW_PASSWORD)).statusCode()).isEqualTo(400);
@@ -235,12 +241,14 @@ class IdentityIT {
                     "password", NEW_PASSWORD)).statusCode()).isEqualTo(204);
             assertThat(delegate.login(email, rotated).statusCode()).isEqualTo(401);
             assertThat(delegate.login(email, NEW_PASSWORD).body()).contains("\"role\":\"ADMIN\"");
+            assertThat(owner.post(reminder, null).statusCode()).isEqualTo(404);
             assertThat(delegate.get(directory).body()).contains("\"canRemove\":false");
 
             var otherInvite = delegate.post(directory, Map.of("name", "Second delegated admin", "email", uniqueEmail(),
                     "temporaryPassword", UUID.randomUUID().toString()));
             assertThat(otherInvite.statusCode()).isEqualTo(201);
             long otherId = JSON.readTree(otherInvite.body()).path("id").asLong();
+            assertThat(delegate.post(directory + "/" + otherId + "/activation-reminder", null).statusCode()).isEqualTo(403);
             assertThat(delegate.post(directory + "/" + ownerId + "/remove", null).statusCode()).isEqualTo(403);
             assertThat(delegate.post(directory + "/" + otherId + "/remove", null).statusCode()).isEqualTo(403);
             assertThat(delegate.post("/admin/users/" + ownerId + "/deactivate", null).statusCode()).isEqualTo(404);
@@ -435,7 +443,7 @@ class IdentityIT {
     }
 
     @Test
-    void onlyAnAdminCanInviteAndDeactivateATeacher() {
+    void onlyAnAdminCanInviteAndDeactivateATeacher() throws InterruptedException {
         String teacherEmail = uniqueEmail();
         try (var admin = new Client(); var teacher = new Client()) {
             assertThat(teacher.get("/admin/teachers").statusCode()).isEqualTo(401);
@@ -446,8 +454,15 @@ class IdentityIT {
             long id = JSON.readTree(invite.body()).path("id").asLong();
             assertThat(id).isPositive();
             String original = mailToken(teacherEmail, "Activate your AI Buddy teacher account", null);
+            String reminder = "/admin/teachers/" + id + "/activation-reminder";
+            db.sql("UPDATE identity_tokens SET expires_at=CURRENT_TIMESTAMP(6) WHERE token_hash=?")
+                    .param(IdentityRules.hash(original)).update();
+            assertThat(admin.post(reminder, null).statusCode()).isEqualTo(409);
             assertThat(admin.post("/admin/teachers/" + id + "/resend-invitation", null).statusCode()).isEqualTo(202);
             String token = mailToken(teacherEmail, "Activate your AI Buddy teacher account", original);
+            assertThat(admin.post(reminder, null).statusCode()).isEqualTo(202);
+            assertThat(notificationMail(teacherEmail, "Reminder: Activate your AI Buddy teacher account",
+                    "Open the activation link in your latest invitation email.")).doesNotContain(token);
             assertThat(teacher.post(AUTH + "/verify-email", Map.of("token", token)).statusCode()).isEqualTo(400);
             assertThat(teacher.post(AUTH + "/activate-teacher",
                     Map.of("token", original, "password", START_PASSWORD)).statusCode()).isEqualTo(400);
@@ -457,6 +472,8 @@ class IdentityIT {
             assertThat(teacher.post(AUTH + "/activate-teacher",
                     Map.of("token", token, "password", START_PASSWORD)).statusCode()).isEqualTo(400);
             assertThat(teacher.login(teacherEmail, START_PASSWORD).body()).contains("\"role\":\"TEACHER\"");
+            assertThat(teacher.post(reminder, null).statusCode()).isEqualTo(403);
+            assertThat(admin.post(reminder, null).statusCode()).isEqualTo(404);
             assertThat(teacher.get("/teacher/session").statusCode()).isEqualTo(200);
             assertThat(teacher.post("/admin/users/" + id + "/deactivate", null).statusCode()).isEqualTo(403);
             assertThat(admin.post("/admin/users/" + id + "/deactivate", null).statusCode()).isEqualTo(204);
@@ -1397,7 +1414,7 @@ class IdentityIT {
     }
 
     @Test
-    void courseCurriculumAndAttendanceWorkbookAreLimitedToAuthorizedRoles() throws IOException, InterruptedException {
+    void publishedCurriculumIsPublicButAttendanceWorkbookRemainsScoped() throws IOException, InterruptedException {
         try (var admin = new Client(); var teacher = new Client(); var student = new Client();
              var guest = new Client(); var pdf = new PDDocument(); var pdfBytes = new ByteArrayOutputStream()) {
             var fixture = learningFixture(admin, teacher, student);
@@ -1413,9 +1430,19 @@ class IdentityIT {
             assertThat(created.statusCode()).isEqualTo(201);
             assertThat(created.body()).contains("\"hasCurriculum\":true");
             long createdId = JSON.readTree(created.body()).path("id").asLong();
+            String publicPdf = "/courses/" + createdId + "/curriculum";
+            var publicDownload = guest.http.send(guest.uri(publicPdf).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+            assertThat(publicDownload.statusCode()).isEqualTo(200);
+            assertThat(publicDownload.headers().firstValue("Content-Type")).hasValue("application/pdf");
+            assertThat(publicDownload.headers().firstValue("Content-Disposition")).hasValue("attachment; filename=course-curriculum.pdf");
+            assertThat(publicDownload.body()).isEqualTo(pdfBytes.toByteArray());
+            assertThat(guest.get("/courses/" + course + "/curriculum").statusCode()).isEqualTo(404);
             assertThat(student.get("/student/courses/" + createdId + "/curriculum").statusCode()).isEqualTo(404);
             assertThat(teacher.get("/teacher/courses/" + createdId + "/curriculum").statusCode()).isEqualTo(404);
             assertThat(guest.get("/admin/courses/" + createdId + "/curriculum").statusCode()).isEqualTo(401);
+            assertThat(guest.get("/student/courses/" + createdId + "/lessons").statusCode()).isEqualTo(401);
+            assertThat(admin.post("/admin/courses/" + createdId + "/archive", null).statusCode()).isEqualTo(204);
+            assertThat(guest.get(publicPdf).statusCode()).isEqualTo(404);
             String edit = JSON.writeValueAsString(Map.of("version", 0, "course", courseInput(uniqueCode(),
                     "Curriculum for enrolled learners", "PUBLISHED", true)));
             assertThat(admin.multipart("PUT", adminCourse, Map.of("edit", edit), "curriculum", "curriculum.pdf",

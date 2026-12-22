@@ -65,6 +65,18 @@ class IdentityMail {
         });
     }
 
+    @TransactionalEventListener
+    void sendReminderAfterCommit(IdentityService.ActivationReminderEmail event) {
+        boolean administrator = event.role() == IdentityStore.Role.ADMIN;
+        String account = administrator ? "administrator" : "teacher";
+        queue(() -> deliver(event.recipient(), "Reminder: Activate your AI Buddy " + account + " account",
+                "Your AI Buddy " + account + " account is still waiting for activation. "
+                        + "Open the activation link in your latest invitation email."
+                        + (administrator ? " Use the temporary password from that invitation." : "")
+                        + "\n\nIf you can’t find the invitation or the link has expired, ask your institution to send a new one."
+                        + "\nIf you did not expect this message, ignore it."));
+    }
+
     private void queue(Runnable delivery) {
         try {
             executor.execute(delivery);

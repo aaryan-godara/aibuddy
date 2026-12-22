@@ -254,8 +254,8 @@ function Detail({ course, role }: { course: Course; role?: Role }) {
         href={`/${role.toLowerCase()}/courses/${course.id}/analytics`}>Course analysis</a>}
       {role && <a className="button-outline"
         href={`/${role.toLowerCase()}/courses/${course.id}/certificates`}>Certificates</a>}
-      {role && course.hasCurriculum && <a className="button-outline"
-        href={`/api/v1/${role.toLowerCase()}/courses/${course.id}/curriculum`}>Download curriculum (PDF)</a>}
+      {course.hasCurriculum && <a className="button-outline"
+        href={`/api/v1${role ? `/${role.toLowerCase()}` : ''}/courses/${course.id}/curriculum`}>Download curriculum (PDF)</a>}
       {!role && course.enrolled && <a className="workspace-button" href={courseHref(course, 'STUDENT')}>Open course</a>}
       {!role && !course.enrolled && course.enrollmentOpen && <a className="workspace-button" href={`/student/courses/${course.id}/enroll`}>Enroll now</a>}
     </PageHeading>
@@ -268,9 +268,8 @@ function Detail({ course, role }: { course: Course; role?: Role }) {
     {role === 'STUDENT' ? <StudentCourseViewer course={course} /> : <div className="dashboard-grid course-detail">
       <section className="workspace-panel">
         <h2>Course overview</h2><p className="course-description">{course.description}</p>
-        {role ? <LessonList course={course.id} scope={role === 'ADMIN' ? 'admin' : 'teacher'}
-          readOnly={course.status === 'ARCHIVED'} />
-          : <><h2>Course curriculum</h2><p>Published lesson content is available to enrolled students.</p></>}
+        {role && <LessonList course={course.id} scope={role === 'ADMIN' ? 'admin' : 'teacher'}
+          readOnly={course.status === 'ARCHIVED'} />}
         {role === 'ADMIN' && <div className="workspace-actions">
           {course.status !== 'ARCHIVED' && <AuthForm label="Archive course" onSubmit={async () => {
             if (!confirm('Archive this course and remove it from the catalog and workspaces?')) return;
@@ -383,6 +382,7 @@ function CourseForm({ course }: { course?: Course }) {
         {course?.customThumbnail && <label className="checkbox"><input type="checkbox" name="removeThumbnail" />
           Remove current thumbnail and use the cover illustration</label>}
         <label>Course curriculum (optional PDF, up to 2 MB)<input name="curriculum" type="file" accept=".pdf,application/pdf" /></label>
+        <p className="muted">Anyone can download this PDF while the course is published.</p>
         {course?.hasCurriculum && <label className="checkbox"><input type="checkbox" name="removeCurriculum" />
           Remove current curriculum</label>}
         <label>Description<textarea name="description" defaultValue={course?.description} rows={5} maxLength={4000} required /></label>

@@ -220,7 +220,7 @@ public class CourseService {
     }
 
     @Transactional(readOnly = true)
-    public byte[] curriculum(Scope scope, long actor, long id) {
+    public byte[] curriculum(Scope scope, Long actor, long id) {
         detail(scope, actor, id);
         return db.sql("SELECT curriculum_pdf FROM courses WHERE id=? AND curriculum_pdf IS NOT NULL").param(id)
                 .query((row, index) -> row.getBytes(1)).optional().orElseThrow(CourseService::notFound);

@@ -131,6 +131,13 @@ class IdentityStore {
                 .params(digest, purpose.name()).query(Long.class).optional();
     }
 
+    boolean hasActiveInvitation(long id) {
+        return db.sql("""
+                SELECT EXISTS(SELECT 1 FROM identity_tokens
+                    WHERE user_id = ? AND purpose = ? AND expires_at > CURRENT_TIMESTAMP(6))
+                """).params(id, Purpose.INVITE.name()).query(Boolean.class).single();
+    }
+
     boolean consumeToken(long id, Purpose purpose, String digest) {
         return db.sql("""
                 DELETE FROM identity_tokens WHERE user_id = ? AND purpose = ? AND token_hash = ?

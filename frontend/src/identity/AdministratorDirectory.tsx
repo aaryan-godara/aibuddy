@@ -3,6 +3,7 @@ import { AuthForm, confirmedPassword, EmailField, NameField, PasswordFields } fr
 import { post, put, remove } from './api';
 import type { Profile } from './api';
 import { normalizeProfileContact, ProfileContactFields } from './ProfileContactFields';
+import { ActivationReminder } from './ActivationReminder';
 
 type Directory = { ownerId: number | null; canRemove: boolean; administrators: Profile[] };
 const path = '/admin/administrators';
@@ -61,13 +62,16 @@ function AdministratorActions({ admin }: { admin: Profile }) {
         <ProfileContactFields phone={profile.phone} email={profile.contactEmail} />
       </AuthForm>}</Load>
     </details>
-    {admin.status === 'PENDING' && <details>
-      <summary>Resend invitation</summary>
-      <AuthForm label="Send new invitation" onSubmit={async fields => {
-        await post(`${endpoint}/resend-invitation`, { temporaryPassword: confirmedPassword(fields) });
-        location.reload();
-      }}><PasswordFields firstLabel="New temporary password" /></AuthForm>
-    </details>}
+    {admin.status === 'PENDING' && <>
+      <ActivationReminder accountPath={endpoint} />
+      <details>
+        <summary>Resend invitation</summary>
+        <AuthForm label="Send new invitation" onSubmit={async fields => {
+          await post(`${endpoint}/resend-invitation`, { temporaryPassword: confirmedPassword(fields) });
+          location.reload();
+        }}><PasswordFields firstLabel="New temporary password" /></AuthForm>
+      </details>
+    </>}
     {admin.status === 'ACTIVE' && <details>
       <summary>Transfer super admin role</summary>
       <p>You’ll stay signed in as a regular administrator. Only {admin.name} will be able to manage administrator accounts after the transfer.</p>

@@ -259,6 +259,15 @@ class IdentityController {
         identities.resendInvite(admin.id(), id);
     }
 
+    @PostMapping("/admin/{directory:teachers|administrators}/{id}/activation-reminder")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    void remindActivation(@PathVariable String directory, @PathVariable long id,
+                          @AuthenticationPrincipal SessionIdentity admin, HttpServletRequest request) {
+        limits.check("activation-reminder", request.getRemoteAddr(), admin.email(), 30, 15);
+        var role = directory.equals("teachers") ? IdentityStore.Role.TEACHER : IdentityStore.Role.ADMIN;
+        identities.remindActivation(admin.id(), id, role);
+    }
+
     @GetMapping("/admin/administrators")
     AdminDirectory administrators(@RequestParam(defaultValue = "0") long afterId,
                                   @AuthenticationPrincipal SessionIdentity admin) {

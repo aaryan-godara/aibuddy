@@ -1,0 +1,39 @@
+openapi: 3.1.0
+info:
+  title: AI Buddy activation reminders
+  version: 1.0.0
+paths:
+  /api/v1/admin/{directory}/{id}/activation-reminder:
+    post:
+      summary: Ask a pending staff account to use its existing activation invitation
+      description: >
+        Requires an active administrator session and CSRF protection. Only the
+        superadmin may send reminders to other administrators. The email does
+        not include the existing token or temporary password and does not
+        change or extend the invitation.
+      parameters:
+        - name: directory
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [teachers, administrators]
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '202':
+          description: Reminder accepted for asynchronous email delivery.
+        '401':
+          description: Sign-in required.
+        '403':
+          description: Access denied or CSRF check failed.
+        '404':
+          description: No pending invitation for the specified account.
+        '409':
+          description: The invitation has expired or is no longer valid; resend it first.
+        '429':
+          description: Reminder rate limit reached.
