@@ -4,7 +4,7 @@ import { Folder } from 'lucide-react';
 import { AuthForm } from '../identity/AuthForm';
 import { post, postForm, put, putForm, remove } from '../identity/api';
 import type { Profile, Role } from '../identity/api';
-import { certificateCriteria, Cover, CourseCards, courseHref, humanStatus, Load, PageHeading, Paging, Pill } from './course-ui';
+import { certificateCriteria, Cover, CourseCards, courseAudiences, courseCategory, courseHref, humanStatus, Load, PageHeading, Paging, Pill, schoolLevels } from './course-ui';
 import type { Course, Criteria, Person } from './course-ui';
 import { LessonList, LessonRoute, StudentCourseViewer, TeacherVideos } from './LessonPages';
 import { AttendancePage, CourseLive, LectureRecordings, LiveCourses } from './LivePages';
@@ -34,6 +34,23 @@ function query(path: string, values: Record<string, string>) {
   return path + '?' + new URLSearchParams(values).toString();
 }
 
+function ClassificationFields({ initialAudience, initialLevel, filter = false }: {
+  initialAudience: string; initialLevel: string; filter?: boolean;
+}) {
+  const [audience, setAudience] = useState(initialAudience);
+  return <>
+    <label>Education<select name="audience" value={audience} required={!filter}
+      onChange={event => setAudience(event.currentTarget.value)}>
+      <option value="" disabled={!filter}>{filter ? 'All courses' : 'Choose School or College'}</option>
+      {Object.entries(courseAudiences).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+    </select></label>
+    {audience === 'SCHOOL' && <label>School level<select name="schoolLevel" defaultValue={initialLevel} required={!filter}>
+      <option value="" disabled={!filter}>{filter ? 'All school levels' : 'Choose a level'}</option>
+      {Object.entries(schoolLevels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+    </select></label>}
+  </>;
+}
+
 function List({ endpoint, path, title, profile, pickCourse, pickCertificate }: {
   endpoint: string; path: string; title: string; profile?: Profile; pickCourse?: boolean; pickCertificate?: boolean;
 }) {
@@ -41,7 +58,15 @@ function List({ endpoint, path, title, profile, pickCourse, pickCertificate }: {
   const role = path === '/student/explore' ? undefined : profile?.role;
   const archiveView = path === '/admin/courses';
   const archived = archiveView && showArchived;
-  const filters = { q: search, ...(archiveView ? { archived: String(archived) } : {}) };
+  const catalog = endpoint === '/courses';
+  const params = new URLSearchParams(location.search);
+  const requestedAudience = params.get('audience') ?? '';
+  const requestedLevel = params.get('schoolLevel') ?? '';
+  const audience = catalog && Object.hasOwn(courseAudiences, requestedAudience) ? requestedAudience : '';
+  const schoolLevel = audience === 'SCHOOL' && Object.hasOwn(schoolLevels, requestedLevel) ? requestedLevel : '';
+  const filters = { q: search, ...(archiveView ? { archived: String(archived) } : {}),
+    ...(audience ? { audience } : {}), ...(schoolLevel ? { schoolLevel } : {}) };
+  const hasFilters = Boolean(search || audience);
   const signatureScope = pickCertificate && (role === 'ADMIN' || role === 'TEACHER')
     ? role === 'ADMIN' ? 'admin' : 'teacher' : undefined;
   return <>
@@ -57,17 +82,18 @@ function List({ endpoint, path, title, profile, pickCourse, pickCertificate }: {
       <a className="button-outline" aria-current={archived ? 'page' : undefined}
         href={query(path, { archived: 'true' })}>Archived courses</a>
     </nav>}
-    <form action={path} className="catalog-filter" role="search">
+    <form action={path} className={catalog ? 'catalog-filter catalog-classification-filter' : 'catalog-filter'} role="search">
       {archived && <input type="hidden" name="archived" value="true" />}
       <label>Filter courses<input type="search" name="q" defaultValue={search} maxLength={160} /></label>
+      {catalog && <ClassificationFields key={audience + schoolLevel} filter initialAudience={audience} initialLevel={schoolLevel} />}
       <button type="submit">Filter</button>
-      {search && <a href={archived ? query(path, { archived: 'true' }) : path}>Clear</a>}
+      {hasFilters && <a href={archived ? query(path, { archived: 'true' }) : path}>Clear</a>}
     </form>
     <Load<Course[]> endpoint={query(endpoint, { ...filters, before })}>{(courses) => <>
       {!courses.length ? <section className="workspace-panel empty-panel">
-        <h2>{search ? 'No courses match your search' : path === '/student/courses'
+        <h2>{hasFilters ? 'No courses match your search' : path === '/student/courses'
           ? 'You haven’t enrolled in a course yet' : 'No courses to show'}</h2>
-        {search ? <a href={archived ? query(path, { archived: 'true' }) : path}>Clear filters</a>
+        {hasFilters ? <a href={archived ? query(path, { archived: 'true' }) : path}>Clear filters</a>
           : path === '/student/courses' ? <a href="/student/explore">Browse available courses</a>
           : path === '/teacher/courses' ? <p>Courses appear here after an administrator assigns them to you.</p>
           : null}
@@ -89,7 +115,7 @@ function List({ endpoint, path, title, profile, pickCourse, pickCertificate }: {
             <th scope="col">Enrolled</th><th scope="col">Status</th></tr></thead>
           <tbody>{courses.map((course) => <tr className="clickable-course-row" key={course.id}>
             <td>{course.code}</td><td><a className="stretched-course-link" href={courseHref(course, role)}>{course.title}</a></td>
-            <td>{course.category}</td><td>{course.enrolledCount}</td><td><Pill>{humanStatus(course.status)}</Pill></td>
+            <td>{courseCategory(course)}</td><td>{course.enrolledCount}</td><td><Pill>{humanStatus(course.status)}</Pill></td>
           </tr>)}</tbody>
         </table></div>
         : <CourseCards courses={courses} role={role}
@@ -244,7 +270,7 @@ export function CourseRoute({ path, profile }: { path: string; profile: Profile 
 function Detail({ course, role }: { course: Course; role?: Role }) {
   const displayEnrollment = !role;
   return <>
-    <PageHeading title={course.title} description={`${course.code} · ${course.category}`}>
+    <PageHeading title={course.title} description={`${course.code} · ${courseCategory(course)}`}>
       {role === 'ADMIN' && course.status !== 'ARCHIVED' && <>
         <a className="workspace-button" href={`/admin/courses/${course.id}/edit`}>Edit course</a>
         <a className="button-outline" href={`/admin/courses/${course.id}/teachers`}>Assign teachers</a>
@@ -341,6 +367,7 @@ function CourseForm({ course }: { course?: Course }) {
       <AuthForm label={course ? 'Save changes' : 'Create course'} onSubmit={async (fields) => {
         const input = { code: fields.get('code'), title: fields.get('title'), description: fields.get('description'),
           category: fields.get('category'), cover: fields.get('cover'), status: fields.get('status'),
+          audience: fields.get('audience'), schoolLevel: fields.get('schoolLevel'),
           enrollmentOpen: fields.has('enrollmentOpen'), certificateCriteria: configureCriteria ? Object.fromEntries(
             Object.keys(certificateCriteria).map(key => [key, fields.has(key + 'Enabled') ? Number(fields.get(key)) : null])) : undefined };
         const thumbnail = fields.get('thumbnail');
@@ -370,6 +397,7 @@ function CourseForm({ course }: { course?: Course }) {
             minLength={2} maxLength={24} required /></label>
           <label>Course title<input name="title" defaultValue={course?.title} maxLength={160} required /></label>
           <label>Category<input name="category" defaultValue={course?.category} maxLength={80} required /></label>
+          <ClassificationFields initialAudience={course?.audience ?? ''} initialLevel={course?.schoolLevel ?? ''} />
           <label>Cover illustration<select name="cover" defaultValue={course?.cover ?? 'LEARNING'}>
             <option value="LEARNING">Learning</option><option value="CODE">Programming</option><option value="DATABASE">Database</option>
           </select></label>

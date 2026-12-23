@@ -560,6 +560,52 @@ class IdentityIT {
     }
 
     @Test
+    void courseClassificationFiltersPublishedCoursesAndPreservesLegacyCourses() {
+        try (var admin = new Client(); var guest = new Client()) {
+            assertThat(admin.login(adminEmail, START_PASSWORD).statusCode()).isEqualTo(200);
+            String prefix = uniqueCode();
+            String catalog = "/courses?q=" + prefix;
+            createCourse(admin, courseInput(prefix + "L", "Legacy course", "PUBLISHED", true));
+            var school = new java.util.HashMap<>(courseInput(prefix + "S", "School course", "PUBLISHED", true));
+            school.put("audience", "SCHOOL");
+            assertThat(admin.post("/admin/courses", school).statusCode()).isEqualTo(400);
+            school.put("schoolLevel", "BASIC");
+            long schoolId = createCourse(admin, school);
+            school.put("code", prefix + "D");
+            school.put("title", "Draft school course");
+            school.put("status", "DRAFT");
+            createCourse(admin, school);
+
+            var college = new java.util.HashMap<>(courseInput(prefix + "C", "College course", "PUBLISHED", true));
+            college.put("audience", "COLLEGE");
+            college.put("schoolLevel", "ADVANCED");
+            assertThat(admin.post("/admin/courses", college).statusCode()).isEqualTo(400);
+            college.remove("schoolLevel");
+            createCourse(admin, college);
+
+            assertThat(guest.get(catalog).body()).contains("Legacy course", "School course", "College course")
+                    .doesNotContain("Draft school course");
+            String basic = catalog + "&audience=SCHOOL&schoolLevel=BASIC";
+            assertThat(guest.get(basic).body()).contains("School course")
+                    .doesNotContain("Legacy course", "College course", "Draft school course");
+            assertThat(guest.get(basic + "&before=" + schoolId).body()).isEqualTo("[]");
+            assertThat(guest.get(catalog + "&audience=SCHOOL&schoolLevel=INTERMEDIATE").body()).isEqualTo("[]");
+            assertThat(guest.get(catalog + "&audience=COLLEGE&schoolLevel=BASIC").statusCode()).isEqualTo(400);
+
+            var reclassified = new java.util.HashMap<>(courseInput(prefix + "S", "Reclassified course", "PUBLISHED", true));
+            reclassified.put("audience", "COLLEGE");
+            String edit = "/admin/courses/" + schoolId;
+            assertThat(admin.put(edit, Map.of("version", 0, "course", reclassified)).statusCode()).isEqualTo(200);
+            assertThat(admin.put(edit, Map.of("version", 1,
+                    "course", courseInput(prefix + "S", "Reclassified course", "PUBLISHED", true))).statusCode())
+                    .isEqualTo(200);
+            assertThat(guest.get(basic).body()).isEqualTo("[]");
+            assertThat(guest.get(catalog + "&audience=COLLEGE").body()).contains("College course", "Reclassified course");
+            assertThat(JSON.readTree(guest.get("/courses/" + schoolId).body()).path("schoolLevel").isNull()).isTrue();
+        }
+    }
+
+    @Test
     void verifiedStudentsEnrollOnceAndCannotReadOtherCourses() throws Exception {
         try (var admin = new Client(); var student = new Client(); var otherSession = new Client()) {
             assertThat(admin.login(adminEmail, START_PASSWORD).statusCode()).isEqualTo(200);

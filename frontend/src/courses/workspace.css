@@ -597,6 +597,8 @@
 .table-person { display: inline-flex; align-items: center; gap: .55rem; color: var(--ink); }
 .catalog-filter { display: flex; gap: .7rem; align-items: end; flex-wrap: wrap; margin-bottom: 1rem; }
 .catalog-filter label { flex: 0 1 30rem; }
+.catalog-classification-filter label { flex: 0 1 10rem; }
+.catalog-classification-filter label:first-child { flex: 1 1 16rem; }
 .catalog-filter label:not(.checkbox) { margin: 0; }
 .catalog-filter button { min-height: 2.8rem; }
 .paging { margin-top: 1rem; }
@@ -604,7 +606,7 @@
 .detail-sidebar img { display: block; width: 100%; max-height: 15rem; object-fit: contain; margin-bottom: .8rem; }
 .edit-panel { max-width: 56rem; }
 .course-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1rem; }
-.workspace select, .workspace textarea {
+.workspace select, .workspace textarea, .catalog-classification-filter select {
   width: 100%; box-sizing: border-box; font: inherit; border: 1px solid var(--field-line); border-radius: .5rem;
   padding: .65rem .75rem; background: var(--field); color: inherit;
 }

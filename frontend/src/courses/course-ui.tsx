@@ -15,12 +15,17 @@ export const certificateCriteria = {
 } as const;
 export type Criteria = Record<keyof typeof certificateCriteria, number | null>;
 
+export const courseAudiences = { SCHOOL: 'School', COLLEGE: 'College' } as const;
+export const schoolLevels = { BASIC: 'Basic', INTERMEDIATE: 'Intermediate', ADVANCED: 'Advanced' } as const;
+
 export type Course = {
   id: number;
   code: string;
   title: string;
   description: string;
   category: string;
+  audience?: keyof typeof courseAudiences | null;
+  schoolLevel?: keyof typeof schoolLevels | null;
   cover: 'LEARNING' | 'CODE' | 'DATABASE';
   status: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
   enrollmentOpen: boolean;
@@ -32,6 +37,11 @@ export type Course = {
   hasCurriculum?: boolean;
   teacherNames?: string | null;
 };
+
+export function courseCategory(course: Course) {
+  return [course.category, course.audience && courseAudiences[course.audience],
+    course.schoolLevel && schoolLevels[course.schoolLevel]].filter(Boolean).join(' · ');
+}
 
 export type Person = { id: number; name: string; email: string | null; status: string; courseCount: number };
 
@@ -140,7 +150,7 @@ export function CourseCards({ courses, role, link, action }: {
       <div>
         <p className="course-code">{course.code}</p>
         <h3><a className="stretched-course-link" href={link?.(course) ?? courseHref(course, role)}>{course.title}</a></h3>
-        <p>{course.category}</p>
+        <p>{courseCategory(course)}</p>
         <Pill tone={course.enrolled ? 'positive' : ''}>{course.enrolled ? 'Enrolled'
           : role === 'ADMIN' || role === 'TEACHER' ? humanStatus(course.status)
             : course.enrollmentOpen ? 'Free enrollment' : 'Enrollment closed'}</Pill>

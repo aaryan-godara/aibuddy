@@ -72,6 +72,10 @@ public class CourseService {
                 .query(CourseService::course).list();
     }
 
+    List<Course> catalog(Long actor, long before, String query, Audience audience, SchoolLevel schoolLevel) {
+        return list(Scope.PUBLIC, actor, before, query, PAGE_SIZE, false, audience, schoolLevel);
+    }
+
     List<Course> adminList(long before, String query, boolean archived) {
         return list(Scope.ADMIN, null, before, query, PAGE_SIZE, archived);
     }
@@ -81,13 +85,22 @@ public class CourseService {
     }
 
     private List<Course> list(Scope scope, Long actor, long before, String query, int limit, boolean archived) {
+        return list(scope, actor, before, query, limit, archived, null, null);
+    }
+
+    private List<Course> list(Scope scope, Long actor, long before, String query, int limit, boolean archived,
+                              Audience audience, SchoolLevel schoolLevel) {
         String lifecycle = scope != Scope.ADMIN ? "" : archived
                 ? "AND c.status='ARCHIVED' " : "AND c.status<>'ARCHIVED' ";
         return courses(scope, actor, lifecycle + """
                 AND (:before = 0 OR c.id < :before)
                 AND (:query = '' OR LOCATE(:query, CONCAT_WS(' ', c.code, c.title, c.category)) > 0)
+                AND (:audience IS NULL OR c.audience = :audience)
+                AND (:schoolLevel IS NULL OR c.school_level = :schoolLevel)
                 ORDER BY c.id DESC LIMIT :limit
                 """).param("before", before).param("query", query.strip()).param("limit", limit)
+                .param("audience", enumName(audience), Types.VARCHAR)
+                .param("schoolLevel", enumName(schoolLevel), Types.VARCHAR)
                 .query(CourseService::course).list();
     }
 
@@ -108,6 +121,7 @@ public class CourseService {
                 ? ACTIVE_ENROLLMENT : "FALSE";
         var spec = db.sql("""
                 SELECT c.id,c.code,c.title,c.description,c.category,c.cover,c.status,c.enrollment_open,c.version,
+                    c.audience,c.school_level,
                     c.criteria_configured,c.assignment_completion,c.quiz_completion,c.video_completion,c.live_attendance,
                     c.thumbnail IS NOT NULL AS custom_thumbnail,c.curriculum_pdf IS NOT NULL AS has_curriculum,
                 """ + (scope == Scope.STUDENT ? COURSE_TEACHERS : "NULL") + " AS teacher_names, "
@@ -120,6 +134,8 @@ public class CourseService {
     }
 
     private static Course course(ResultSet row, int index) throws SQLException {
+        String audience = row.getString("audience");
+        String schoolLevel = row.getString("school_level");
         return new Course(row.getLong("id"), row.getString("code"), row.getString("title"),
                 row.getString("description"), row.getString("category"), Cover.valueOf(row.getString("cover")),
                 State.valueOf(row.getString("status")), row.getBoolean("enrollment_open"), row.getLong("version"),
@@ -127,7 +143,9 @@ public class CourseService {
                 row.getBoolean("criteria_configured") ? new Criteria(
                         row.getObject("assignment_completion", Integer.class), row.getObject("quiz_completion", Integer.class),
                         row.getObject("video_completion", Integer.class), row.getObject("live_attendance", Integer.class)) : null,
-                row.getBoolean("custom_thumbnail"), row.getBoolean("has_curriculum"), row.getString("teacher_names"));
+                row.getBoolean("custom_thumbnail"), row.getBoolean("has_curriculum"), row.getString("teacher_names"),
+                audience == null ? null : Audience.valueOf(audience),
+                schoolLevel == null ? null : SchoolLevel.valueOf(schoolLevel));
     }
 
     @Transactional
@@ -135,8 +153,8 @@ public class CourseService {
         var key = new GeneratedKeyHolder();
         try {
             fields(db.sql("""
-                    INSERT INTO courses (code, title, description, category, cover, status, enrollment_open)
-                    VALUES (:code, :title, :description, :category, :cover, :status, :open)
+                    INSERT INTO courses (code, title, description, category, cover, status, enrollment_open, audience, school_level)
+                    VALUES (:code, :title, :description, :category, :cover, :status, :open, :audience, :schoolLevel)
                     """), input).update(key, "id");
         } catch (DuplicateKeyException ex) {
             throw conflict("A course already uses this code.");
@@ -160,6 +178,8 @@ public class CourseService {
         try {
             int changed = fields(db.sql("""
                     UPDATE courses SET code = :code, title = :title, description = :description, category = :category,
+                        school_level = CASE WHEN :audience IS NULL THEN school_level ELSE :schoolLevel END,
+                        audience = COALESCE(:audience, audience),
                         cover = :cover, status = :status, enrollment_open = :open, version = version + 1
                     WHERE id = :id AND version = :version
                     """), input).param("id", id).param("version", version).update();
@@ -546,8 +566,14 @@ public class CourseService {
     private static JdbcClient.StatementSpec fields(JdbcClient.StatementSpec sql, Input input) {
         return sql.param("code", input.code().toUpperCase(Locale.ROOT)).param("title", input.title().strip())
                 .param("description", input.description().strip()).param("category", input.category().strip())
+                .param("audience", enumName(input.audience()), Types.VARCHAR)
+                .param("schoolLevel", enumName(input.schoolLevel()), Types.VARCHAR)
                 .param("cover", input.cover().name()).param("status", input.status().name())
                 .param("open", input.enrollmentOpen());
+    }
+
+    private static String enumName(Enum<?> value) {
+        return value == null ? null : value.name();
     }
 
     private void audit(long course, long actor, Long subject, String action) {

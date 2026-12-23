@@ -1,15 +1,16 @@
 # AI Buddy project handoff
 
-**Checkpoint: 22 December 2026 (IST)**
+**Checkpoint: 23 December 2026 (IST)**
 
 ## Current state
 
-- Production runs at [lms.myaibuddy.in](https://lms.myaibuddy.in/) on Mumbai release `78330691` with database schema V32. The preceding release `a5af3751` was rehearsed as an application-only rollback on the same schema.
+- Production runs at [lms.myaibuddy.in](https://lms.myaibuddy.in/) on Mumbai release `f44f4041` with database schema V33. The preceding release `78330691` was rehearsed as an application-only rollback against V33 in private staging.
 - The live app, media worker, HTTPS checks, favicon, and monitoring were verified at cutover. Legacy browser links redirect to the hostname; private media still requires signed URLs. The former production host remains fenced against writes.
 - Code, tests and implementation notes live in this repository. On the original workstation, **PROGRESS.md** adds the latest local notes and operational history. It is intentionally excluded from Git.
 
 ## Last work verified
 
+- Admins can classify courses as School (Basic, Intermediate or Advanced) or College (no level). Existing courses remain in the unfiltered catalog until assigned. Private staging verified classification writes, reclassification, and published catalog filters. Production verified the public filters, exact frontend assets, migration, monitoring, and an isolated pre-release backup restore. No production fixtures were created. [V33 evidence](docs/build/COURSE_CLASSIFICATION_V33.md).
 - Pending teachers and invited administrators can receive a manual activation reminder using their existing invitation. The reminder contains no token or temporary password, and expired invitations must be resent. Production serves the updated confirmation copy with no local-inbox instruction. Private staging verified both reminder emails, backup restore, and application rollback; no production reminder was sent for verification.
 - Published course curriculum PDFs can be downloaded without signing in; lessons and private learning material remain protected. Verified an actual anonymous PDF download on private staging.
 

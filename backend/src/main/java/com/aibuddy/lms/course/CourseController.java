@@ -55,8 +55,13 @@ class CourseController {
 
     @GetMapping("/courses")
     List<Course> catalog(Authentication auth, @RequestParam(defaultValue = "0") @Min(0) long before,
-                         @RequestParam(defaultValue = "") @Size(max = 160) String q) {
-        return courses.list(Scope.PUBLIC, student(auth), before, q);
+                         @RequestParam(defaultValue = "") @Size(max = 160) String q,
+                         @RequestParam(required = false) Audience audience,
+                         @RequestParam(required = false) SchoolLevel schoolLevel) {
+        if (schoolLevel != null && audience != Audience.SCHOOL) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "School level requires the School audience.");
+        }
+        return courses.catalog(student(auth), before, q, audience, schoolLevel);
     }
 
     @GetMapping("/courses/{id}")
