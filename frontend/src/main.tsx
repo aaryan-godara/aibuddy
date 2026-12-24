@@ -11,6 +11,7 @@ import '@fontsource-variable/inter';
 import './style.css';
 import './courses/workspace.css';
 import './courses/crimson-studio.css';
+import './ridgeline.css';
 
 type Status = 'idle' | 'checking' | 'ready' | 'unavailable';
 
@@ -45,10 +46,13 @@ const root = document.getElementById('root');
 if (!root) throw new Error('Missing application root');
 
 const path = location.pathname.replace(/\/$/, '') || '/';
+const footerAnchor = path === '/about' ? 'footer-about' : path === '/contact' ? 'footer-contact' : undefined;
 const publicCourses = path === '/' || /^\/courses(?:\/\d+)?$/.test(path);
 const workspaceRoute = /^\/(student|teacher|admin)(?:\/|$)/.test(path)
   || path === '/account/security' || path === '/account/profile' || path === '/notifications' || path === '/maintenance';
-createRoot(root).render(<StrictMode>
+if (footerAnchor) {
+  location.replace('/#' + footerAnchor);
+} else createRoot(root).render(<StrictMode>
   {!workspaceRoute && path !== '/health' && <PublicMaintenanceNotice />}
   {path === '/health' ? <Foundation /> : publicCourses ? <PublicCourses path={path} />
     : path === '/certificates/verify' ? <PublicCertificate />

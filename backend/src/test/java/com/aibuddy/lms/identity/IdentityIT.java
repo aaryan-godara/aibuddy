@@ -1352,18 +1352,16 @@ class IdentityIT {
             db.sql("UPDATE certificates SET storage_key=? WHERE public_id=?")
                     .params("certificates/legacy-"+certificate+".pdf",certificate).update();
             try (var publicViewer=new Client()) {
-                String verificationPath="/certificates/verify?id="+certificate;
-                String originalVerification=publicViewer.get(verificationPath).body();
-                assertThat(originalVerification).contains("\"revoked\":false")
-                        .doesNotContain("Test Student");
+                String partner = "https://iic-iitkgp.vercel.app";
+                assertThat(verificationRequest(publicViewer, certificate, partner).statusCode()).isEqualTo(503);
                 var upgraded=student.get(certificateDownload);
                 assertThat(upgraded.statusCode()).isEqualTo(200);
                 assertCertificateArtwork(upgraded.body(),certificate,false);
                 assertCertificateArtwork(teacher.get(t+"/certificates/"+certificate+"/download").body(),certificate,false);
                 assertThat(publicViewer.get(t+"/certificates/"+certificate+"/download").statusCode()).isEqualTo(401);
-                assertThat(publicViewer.get(verificationPath).body()).isEqualTo(originalVerification);
+                assertThat(verificationRequest(publicViewer, certificate, partner).statusCode()).isEqualTo(200);
                 assertThat(admin.post(managed+"/certificates/"+certificate+"/revoke",null).statusCode()).isEqualTo(204);
-                assertThat(publicViewer.get(verificationPath).statusCode()).isEqualTo(404);
+                assertThat(verificationRequest(publicViewer, certificate, partner).statusCode()).isEqualTo(410);
                 assertThat(student.get(certificateDownload).statusCode()).isEqualTo(404);
                 assertThat(teacher.get(t+"/certificates/"+certificate+"/download").statusCode()).isEqualTo(404);
 
@@ -1381,17 +1379,22 @@ class IdentityIT {
                 var renewed=JSON.readTree(replacement.body());
                 String renewedId=renewed.path("id").asString();
                 assertThat(renewedId).isNotEqualTo(certificate);
-                String image="/certificates/verify/image?id=";
-                assertThat(publicViewer.get(image+certificate).statusCode()).isEqualTo(404);
-                assertThat(publicViewer.get(image+UUID.randomUUID()).statusCode()).isEqualTo(404);
-                assertThat(publicViewer.get(image+"123").statusCode()).isEqualTo(404);
-                var view=publicViewer.http.send(publicViewer.uri(image+renewedId).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+                assertThat(verificationRequest(publicViewer, certificate, partner).statusCode()).isEqualTo(410);
+                assertThat(verificationRequest(publicViewer, UUID.randomUUID().toString(), partner).statusCode()).isEqualTo(404);
+                assertThat(verificationRequest(publicViewer, "123", partner).statusCode()).isEqualTo(404);
+                assertThat(verificationRequest(publicViewer, renewedId, "https://unrelated.example").statusCode()).isEqualTo(403);
+                assertThat(verificationRequest(publicViewer, renewedId, null).statusCode()).isEqualTo(401);
+                assertThat(verificationRequest(publicViewer, renewedId, "http://127.0.0.1:8000").statusCode()).isEqualTo(200);
+                var view=verificationRequest(publicViewer, renewedId, partner);
                 assertThat(view.statusCode()).isEqualTo(200);
                 assertThat(view.headers().firstValue("Cache-Control").orElse("")).contains("no-store");
-                assertThat(javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(view.body())).getWidth()).isGreaterThan(1000);
+                assertThat(view.headers().firstValue("Access-Control-Allow-Origin")).contains(partner);
+                assertThat(view.headers().firstValue("Content-Type")).contains("application/pdf");
+                var grant = JSON.readTree(student.get("/student/certificates/"+renewedId+"/download").body()).path("url").asString();
+                var original = publicViewer.http.send(HttpRequest.newBuilder(URI.create(grant)).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+                assertThat(original.statusCode()).isEqualTo(200);
+                assertThat(view.body()).isEqualTo(original.body());
                 assertThat(renewed.path("replacesId").asString()).isEqualTo(certificate);
-                assertThat(publicViewer.get("/certificates/verify?id="+renewedId).statusCode()).isEqualTo(200);
-                assertThat(publicViewer.get(verificationPath).statusCode()).isEqualTo(404);
                 assertThat(admin.signCertificate(managed+"/certificates",replacementInput).statusCode()).isEqualTo(409);
                 assertCertificateArtwork(student.get("/student/certificates/"+renewedId+"/download").body(),renewedId,true);
                 assertThat(teacher.delete(saved).statusCode()).isEqualTo(204);
@@ -1401,11 +1404,18 @@ class IdentityIT {
                 assertThat(admin.post(managed+"/certificates/"+renewedId+"/revoke",null).statusCode()).isEqualTo(204);
                 assertThat(admin.signCertificate(managed+"/certificates",
                         Map.of("studentId",fixture.student(),"reissueOf",renewedId)).statusCode()).isEqualTo(200);
-                assertThat(publicViewer.get("/certificates/verify?id="+renewedId).statusCode()).isEqualTo(404);
-                assertThat(publicViewer.get(image+renewedId).statusCode()).isEqualTo(404);
+                assertThat(verificationRequest(publicViewer, renewedId, partner).statusCode()).isEqualTo(410);
             }
             assertThat(student.get(certificateDownload).statusCode()).isEqualTo(404);
         }
+    }
+
+    private HttpResponse<byte[]> verificationRequest(Client viewer, String id, String origin)
+            throws IOException, InterruptedException {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/certificates/" + id))
+                .header("Accept", "application/pdf");
+        if (origin != null) request.header("Origin", origin);
+        return viewer.http.send(request.GET().build(), HttpResponse.BodyHandlers.ofByteArray());
     }
 
     private static byte[] signatureFixture() throws IOException {
@@ -1452,7 +1462,7 @@ class IdentityIT {
                 }
                 var link=(org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink) pdf.getPage(0).getAnnotations().getFirst();
                 var action=(org.apache.pdfbox.pdmodel.interactive.action.PDActionURI) link.getAction();
-                assertThat(action.getURI()).endsWith("/certificates/verify?id=" + certificate);
+                assertThat(action.getURI()).isEqualTo("https://iic-iitkgp.vercel.app/verify-certificate/?id=" + certificate);
                 assertThat(new PDFTextStripper().getText(pdf)).contains("AI Buddy","Certificate of Completion",
                         "Teacher signature","Date issued").doesNotContain(certificate);
             }

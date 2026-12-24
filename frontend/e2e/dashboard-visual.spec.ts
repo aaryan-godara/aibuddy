@@ -123,9 +123,14 @@ for (const fixture of roles) {
       expect(await sidebar.evaluate(element => element.scrollHeight <= element.clientHeight)).toBe(true);
       await page.evaluate(() => window.scrollTo(0, 0));
     }
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await expect(page.getByRole('heading', { name: fixture.title })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(768);
+    await page.screenshot({ path: info.outputPath(`page-${fixture.page}-768x1024.png`) });
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByRole('heading', { name: fixture.title })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await page.screenshot({ path: info.outputPath(`page-${fixture.page}-390x844.png`) });
     if (fixture.role === 'student') {
       const carousel = page.getByRole('region', { name: 'My courses carousel' });
       await carousel.getByRole('button', { name: 'Next enrolled course' }).click();

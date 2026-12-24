@@ -186,18 +186,4 @@ class AcademicController {
         return Map.of("url",records.download(id.toString(),student.id()));
     }
 
-    @GetMapping(value="/certificates/verify/image", produces=MediaType.IMAGE_PNG_VALUE)
-    ResponseEntity<byte[]> verifiedImage(@RequestParam String id) {
-        if (!id.matches("[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.IMAGE_PNG)
-                .body(records.verifiedImage(id));
-    }
-
-    @GetMapping("/certificates/verify")
-    ResponseEntity<AcademicRecords.Certificate> verify(@RequestParam UUID id) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(records.verify(id.toString()));
-    }
-
 }

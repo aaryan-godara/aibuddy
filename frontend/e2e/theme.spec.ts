@@ -23,10 +23,10 @@ test('dark mode follows the device, keeps the original logo, and persists across
   await page.getByRole('button', { name: 'Switch to dark mode' }).click();
   await expect(logo).toHaveAttribute('src', originalLogo!);
   await expect(logo).toHaveCSS('filter', 'none');
-  await expect(page.locator('.identity-header > a')).toHaveCSS('background-color', 'rgb(252, 248, 249)');
-  await expect(page.locator('.aside-logo')).toHaveCSS('background-color', 'rgb(252, 248, 249)');
+  await expect(page.locator('.identity-header > a')).toHaveCSS('background-color', 'rgb(253, 252, 247)');
+  await expect(page.locator('.aside-logo')).toHaveCSS('background-color', 'rgb(253, 252, 247)');
   await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(page.getByLabel('Email address')).toHaveCSS('background-color', 'rgb(33, 23, 32)');
+  await expect(page.getByLabel('Email address')).toHaveCSS('background-color', 'rgb(38, 27, 36)');
   await page.screenshot({ path: info.outputPath('dark-login-1440x900.png') });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/account/security');

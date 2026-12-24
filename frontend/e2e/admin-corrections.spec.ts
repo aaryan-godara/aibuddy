@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 const base = '/admin/courses/8';
 const course = {
   id: 8, title: 'Course fixture', code: 'FIX', category: 'Technical', cover: 'CODE',
-  description: 'Course description', status: 'PUBLISHED', version: 2, enrollmentOpen: true,
+  description: 'Course description', status: 'PUBLISHED', version: 2, enrollmentOpen: true, audience: 'COLLEGE',
   certificateCriteria: { assignments: 80, quizzes: null, videos: 90, liveAttendance: null },
 };
 const result = { completed: 1, total: 2, required: 80 };

@@ -16,9 +16,8 @@ import logo from '../assets/ai-buddy-logo-transparent.png';
 import { AdminReports, CourseAnalytics, CoursePeople, CoursePerson } from './AnalyticsPages';
 import { AccountStatusFilter, ManageAccount, TeacherAssignments, accountStatus } from './AdminAccounts';
 import { TeacherSupport } from './TeacherSupport';
-import { PopularCourses } from './CourseCarousel';
+import { LandingPage } from './LandingPage';
 import { ThemeToggle } from '../ThemeToggle';
-import { IdentityLayout } from '../identity/IdentityPages';
 import { StudentCollection } from './StudentCollections';
 
 function listFilters() {
@@ -129,13 +128,13 @@ function List({ endpoint, path, title, profile, pickCourse, pickCertificate }: {
 }
 
 export function PublicCourses({ path }: { path: string }) {
-  if (path === '/') return <IdentityLayout title="Popular courses" catalog><PopularCourses /></IdentityLayout>;
+  if (path === '/') return <LandingPage />;
   const id = /^\/courses\/(\d+)$/.exec(path)?.[1];
-  return <div className="public-courses">
+  return <div className={id ? 'public-courses' : 'public-courses ridgeline-catalog'}>
     <header className="identity-header">
       <a href="/"><img src={logo} alt="AI Buddy" /></a>
       <nav className="workspace-actions" aria-label="Public navigation">
-        <a href="/courses">Courses</a><a href="/certificates/verify">Verify certificate</a>
+        <a href="/courses">Courses</a>
         <a className="button-outline" href="/login">Sign in</a><ThemeToggle />
       </nav>
     </header>

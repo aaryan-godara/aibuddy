@@ -2,7 +2,7 @@ import { formatIndiaDate, formatIndiaTime } from '../india-time';
 import { useEffect, useRef, useState } from 'react';
 import { AuthForm } from '../identity/AuthForm';
 import { IdentityLayout } from '../identity/IdentityPages';
-import { ApiError, get, post, postForm } from '../identity/api';
+import { get, post, postForm } from '../identity/api';
 import { certificateCriteria, humanStatus, Load, PageHeading, Paging, Pill } from './course-ui';
 import { CertificateSignature, saveSignature, signatureImage } from './CertificateSignature';
 
@@ -27,60 +27,16 @@ export function PublicCertificate() {
   const ids = new URLSearchParams(location.search).getAll('id');
   const id = ids[0]?.toLowerCase() ?? '';
   const validLink = ids.length === 1 && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/.test(id);
-  const [result, setResult] = useState<Certificate | 'invalid' | 'unavailable'>();
-  const [image, setImage] = useState('');
+  const destination = validLink ? 'https://iic-iitkgp.vercel.app/verify-certificate/?id=' + id : '';
   useEffect(() => {
-    if (!validLink) return;
-    let active = true;
-    let checking = false;
-    let url = '';
-    async function verify() {
-      if (document.hidden || checking || !active) return;
-      checking = true;
-      try {
-        const certificate = await get<Certificate>('/certificates/verify?id=' + id);
-        if (!active) return;
-        if (certificate.revoked || certificate.id !== id) return setResult('invalid');
-        if (!url) {
-          const response = await fetch('/api/v1/certificates/verify/image?id=' + id, { cache: 'no-store' });
-          if (!response.ok) throw new ApiError(response.status);
-          const blob = await response.blob();
-          if (!active || url) return;
-          url = URL.createObjectURL(blob);
-          setImage(url);
-        }
-        setResult(certificate);
-      } catch (error) {
-        if (active) setResult(error instanceof ApiError && [400, 404].includes(error.status) ? 'invalid' : 'unavailable');
-      } finally {
-        checking = false;
-      }
-    }
-    void verify();
-    const timer = window.setInterval(verify, 30_000);
-    window.addEventListener('pageshow', verify);
-    document.addEventListener('visibilitychange', verify);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-      window.removeEventListener('pageshow', verify);
-      document.removeEventListener('visibilitychange', verify);
-      if (url) URL.revokeObjectURL(url);
-    };
-  }, [id, validLink]);
-  return <IdentityLayout title="Certificate verification" intro="Scan or open the QR code on an AI Buddy certificate to verify it automatically." centered>
+    if (destination) location.replace(destination);
+  }, [destination]);
+  return <IdentityLayout title="Certificate verification" intro="AI Buddy certificates are verified on the IIC website." centered>
     {!ids.length ? <p>Open the QR code printed on your certificate.</p>
-      : !validLink || result === 'invalid' ? <p role="alert">Invalid Certificate</p>
-      : result === 'unavailable' ? <p role="alert">Verification is temporarily unavailable. Open the QR code again to retry.</p>
-      : !result ? <p role="status">Checking certificate…</p>
-      : <div className="verified-certificate" role="status"><Pill tone="positive">Valid certificate</Pill>
-        <h2>{result.courseTitle}</h2><p>Issued {formatIndiaDate(result.issuedAt)}</p>
-        <img src={image} alt={'Original signed certificate for ' + result.courseTitle} onError={() => setResult('unavailable')} />
-        <p>Certificate ID: {result.id}</p>
-      </div>}
+      : !validLink ? <p role="alert">Invalid certificate link.</p>
+      : <p>Opening the IIC verifier. <a href={destination}>Continue to certificate verification</a>.</p>}
   </IdentityLayout>;
 }
-
 export function Gradebook({ course, scope }: { course: string; scope: 'teacher' | 'admin' }) {
   const path = `/${scope}/courses/${course}`;
   const after = new URLSearchParams(location.search).get('after') ?? '0';

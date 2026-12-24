@@ -2,6 +2,7 @@ package com.aibuddy.lms.community;
 
 import java.net.URI;
 
+import com.aibuddy.lms.mail.BrandedMail;
 import jakarta.mail.MessagingException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -12,8 +13,6 @@ import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.mail.MailException;
-import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -26,19 +25,16 @@ class CommunityMail {
     private record Delivery(String address,String label,String detail,String target,String subject,String course) {}
     private final JdbcClient db;
     private final TransactionTemplate tx;
-    private final JavaMailSender mail;
+    private final BrandedMail mail;
     private final URI origin;
-    private final String from;
 
-    CommunityMail(JdbcClient db,TransactionTemplate tx,JavaMailSender mail,
-                  @Value("${ai-buddy.identity.from}") String from,
+    CommunityMail(JdbcClient db,TransactionTemplate tx,BrandedMail mail,
                   @Value("${ai-buddy.identity.web-origin}") URI origin) {
         this.db=db;
         // Avoid range locks on the due-time index while new inbox rows are inserted.
         this.tx=new TransactionTemplate(tx.getTransactionManager(),tx);
         this.tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         this.mail=mail;
-        this.from=from;
         this.origin=origin;
     }
 
@@ -97,16 +93,11 @@ class CommunityMail {
     }
 
     private void send(long id,Delivery item) throws MessagingException {
-        var message=mail.createMimeMessage();
-        var helper=new MimeMessageHelper(message,"UTF-8");
-        helper.setFrom(from);
-        helper.setTo(item.address());
-        helper.setSubject(item.subject());
         String detail=item.detail()==null || item.detail().isBlank() ? "" : "\n\n" + item.detail();
         String course=item.course()==null ? "" : "\n\nCourse: " + item.course();
-        helper.setText("AI Buddy\n\n" + item.label() + course + detail + "\n\nOpen in AI Buddy:\n"
-                + origin.resolve(item.target()) + "\n\nThis is an automated notification.");
-        message.setHeader("Message-ID","<notification-" + id + "@" + origin.getHost() + ">");
-        mail.send(message);
+        URI link=origin.resolve(item.target());
+        String body="AI Buddy\n\n" + item.label() + course + detail + "\n\nOpen in AI Buddy:\n"
+                + link + "\n\nThis is an automated notification.";
+        mail.send(item.address(),item.subject(),body,link,"<notification-" + id + "@" + origin.getHost() + ">");
     }
 }

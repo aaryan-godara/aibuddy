@@ -6,6 +6,7 @@ import { AuthForm, confirmedPassword, EmailField, NameField, PasswordFields } fr
 import { ApiError, homeFor, post } from './api';
 import type { Profile } from './api';
 import { ThemeToggle } from '../ThemeToggle';
+import { brandTagline } from '../branding';
 import { GoogleLogin } from './GoogleLogin';
 
 function finishLogin(profile: Profile) {
@@ -34,23 +35,22 @@ type LayoutProps = {
   intro?: string;
   children: ReactNode;
   centered?: boolean;
-  catalog?: boolean;
 };
 
-export function IdentityLayout({ title, intro, children, centered = false, catalog = false }: LayoutProps) {
+export function IdentityLayout({ title, intro, children, centered = false }: LayoutProps) {
   return (
     <>
       <header className="identity-header">
         <a href="/"><img src={logo} alt="AI Buddy" /></a>
         <nav className="workspace-actions" aria-label="Account">
-          <a href="/courses">Courses</a>{catalog && <a href="/certificates/verify">Verify certificate</a>}
+          <a href="/courses">Courses</a>
           <a className="button-outline" href="/login">Sign in</a><ThemeToggle />
         </nav>
       </header>
-      <main className={centered ? 'identity-page centered' : catalog ? 'identity-page catalog-landing' : 'identity-page'}>
+      <main className={centered ? 'identity-page centered' : 'identity-page'}>
         {!centered && <aside className="identity-aside" aria-label="AI Buddy">
           <img className="aside-logo" src={logo} alt="" />
-          <p className="aside-title">Learn at your pace.</p>
+          <p className="aside-title">{brandTagline}</p>
           <p className="aside-copy">Your courses, live lectures and learning progress. All in one place.</p>
           <img className="aside-illustration" src={illustration} alt="" />
         </aside>}
@@ -161,7 +161,7 @@ export function IdentityPage({ path }: { path: string }) {
             <h2>Institutional terms</h2>
             <p>The institution’s approved terms are not available on this site. Contact your institution’s AI Buddy
               administrator for the terms that apply to your account.</p>
-            <a href="/contact">Contact and account help</a>
+            <a href="/#footer-contact">Contact and account help</a>
           </section>
           <section>
             <h2>Related information</h2>
@@ -186,47 +186,7 @@ export function IdentityPage({ path }: { path: string }) {
             <h2>Preview use</h2>
             <p>Use fictional data in this preview. The institution’s approved privacy policy and retention rules
               must be in place before real student registration opens.</p>
-            <a href="/contact">Ask a privacy question</a>
-          </section>
-        </div>
-      </IdentityLayout>;
-    case '/about':
-      return <IdentityLayout title="About Us" intro="AI Buddy is a web-based learning workspace." centered>
-        <div className="site-info">
-          <section>
-            <h2>For students</h2>
-            <p>Students can create an account and enroll in open courses for free. The course workspace brings together
-              recorded lessons, live schedules, attendance, assignments, quizzes, and certificates.</p>
-            <a href="/courses">Browse courses</a>
-          </section>
-          <section>
-            <h2>For teachers and administrators</h2>
-            <p>Administrators invite teachers and assign them to courses. Teachers share course content, manage live
-              sessions, and give feedback to enrolled students.</p>
-            <a href="/login">Sign in to your workspace</a>
-          </section>
-          <section>
-            <h2>Course conversations</h2>
-            <p>Discussions are shared with course participants. Messages are private between a student and an assigned teacher.</p>
-            <a href="/contact">Find help</a>
-          </section>
-        </div>
-      </IdentityLayout>;
-    case '/contact':
-      return <IdentityLayout title="Contact Us" intro="Find the right place to ask for help." centered>
-        <div className="site-info">
-          <section>
-            <h2>Course questions</h2>
-            <p>Open Messages in your course for a private question, or use Course Discussions for a question the whole
-              course can learn from.</p>
-            <a href="/login">Sign in to use Messages</a>
-          </section>
-          <section>
-            <h2>Account, access, or privacy help</h2>
-            <p>For enrollment access, account changes, or privacy requests, contact your institution’s AI Buddy
-              administrator. Signed-in teachers can reach the administrator through Teacher support.</p>
-            <a href="/forgot-password">Reset your password</a>{' '}
-            <a href="/login">Sign in for support</a>
+            <a href="/#footer-contact">Ask a privacy question</a>
           </section>
         </div>
       </IdentityLayout>;

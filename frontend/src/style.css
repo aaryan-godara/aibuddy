@@ -421,12 +421,6 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); }
   .identity-aside {
     display: none;
   }
-  .catalog-landing .identity-aside {
-    display: block;
-    min-height: 0;
-  }
-  .catalog-landing .aside-logo, .catalog-landing .aside-illustration { display: none; }
-  .catalog-landing .aside-copy { margin-bottom: 0; }
 }
 
 @media (max-width: 520px) {

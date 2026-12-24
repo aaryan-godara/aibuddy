@@ -1,10 +1,10 @@
 # AI Buddy project handoff
 
-**Checkpoint: 23 December 2026 (IST)**
+**Checkpoint: 24 December 2026 (IST)**
 
 ## Current state
 
-- Production runs at [lms.myaibuddy.in](https://lms.myaibuddy.in/) on Mumbai release `f44f4041` with database schema V33. The preceding release `78330691` was rehearsed as an application-only rollback against V33 in private staging.
+- Production runs at [lms.myaibuddy.in](https://lms.myaibuddy.in/) on Mumbai release `6f1f51fa` with database schema V33. The preceding release `f44f4041` was rehearsed as an application-only rollback against V33 in private staging.
 - The live app, media worker, HTTPS checks, favicon, and monitoring were verified at cutover. Legacy browser links redirect to the hostname; private media still requires signed URLs. The former production host remains fenced against writes.
 - Code, tests and implementation notes live in this repository. On the original workstation, **PROGRESS.md** adds the latest local notes and operational history. It is intentionally excluded from Git.
 

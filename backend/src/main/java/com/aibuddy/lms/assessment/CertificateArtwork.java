@@ -124,13 +124,9 @@ final class CertificateArtwork {
         return ((pixel >>> 16) & 255)>=247 && ((pixel >>> 8) & 255)>=247 && (pixel & 255)>=247;
     }
 
-    static byte[] preview(byte[] issuedPdf) {
-        try (var document = Loader.loadPDF(issuedPdf); var output = new ByteArrayOutputStream()) {
-            var renderer = new org.apache.pdfbox.rendering.PDFRenderer(document);
-            var page = document.getPage(0).getCropBox();
-            float scale = Math.min(2f, 1800f / Math.max(page.getWidth(), page.getHeight()));
-            ImageIO.write(renderer.renderImage(0, scale), "png", output);
-            return output.toByteArray();
+    static void validateIssuedPdf(byte[] issuedPdf) {
+        try (var document = Loader.loadPDF(issuedPdf)) {
+            if (document.getNumberOfPages() != 1) throw new IOException("Unexpected certificate page count.");
         } catch (IOException | IllegalArgumentException invalid) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Cannot open the issued certificate.");
         }

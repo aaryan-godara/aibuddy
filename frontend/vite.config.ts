@@ -13,11 +13,12 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
     strictPort: true,
+    cors: false,
     proxy,
     fs: { allow: [
       fileURLToPath(new URL('.', import.meta.url)),
       fileURLToPath(new URL('../docs/reference/reference-assets/', import.meta.url)),
     ] },
   },
-  preview: { host: '127.0.0.1', strictPort: true, proxy },
+  preview: { host: '127.0.0.1', strictPort: true, cors: false, proxy },
 });

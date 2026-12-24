@@ -47,17 +47,14 @@ class AcademicRecords {
     private final PrivateStorage storage;
     private final CourseNotifications notifications;
     private final String font;
-    private final String webOrigin;
 
     AcademicRecords(JdbcClient db, CourseAccess access, PrivateStorage storage, CourseNotifications notifications,
-                    @Value("${ai-buddy.certificates.font:}") String font,
-                    @Value("${ai-buddy.identity.web-origin}") String webOrigin) {
+                    @Value("${ai-buddy.certificates.font:}") String font) {
         this.db=db;
         this.access=access;
         this.storage=storage;
         this.notifications=notifications;
         this.font=font;
-        this.webOrigin=webOrigin;
     }
 
     List<Points> gradebook(long course,long teacher,long after) {
@@ -292,21 +289,32 @@ class AcademicRecords {
                 .ifPresent(row -> notifications.certificate(row.getKey(),course,id,row.getValue(),true));
     }
 
-    byte[] verifiedImage(String id) {
-        String key = db.sql("""
-                SELECT storage_key FROM certificates
-                WHERE public_id=? AND revoked_at IS NULL AND storage_key LIKE 'certificates/%'
-                """).param(id).query(String.class).optional().orElseThrow(QuizService::missing);
-        byte[] image = CertificateArtwork.preview(storage.readSmallPdf(key));
-        verify(id); // A revocation or reissue may have committed during storage access.
-        return image;
+    byte[] verifiedPdf(String id) {
+        String key = validVerificationKey(id);
+        byte[] pdf;
+        try {
+            pdf = storage.readSmallPdf(key);
+            CertificateArtwork.validateIssuedPdf(pdf);
+        } catch (ResponseStatusException unavailable) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "The issued certificate file is unavailable.");
+        }
+        validVerificationKey(id); // Revocation or reissue may have committed during storage access.
+        return pdf;
     }
 
-    Certificate verify(String id) {
-        return db.sql("SELECT public_id,course_title,issued_at FROM certificates WHERE public_id=? AND revoked_at IS NULL")
-                .param(id).query((row,index)->new Certificate(row.getString(1),row.getString(2),
-                        row.getTimestamp(3).toInstant(),false,null))
+    private String validVerificationKey(String id) {
+        record Verification(String key, boolean revoked) {}
+        var state = db.sql("""
+                SELECT storage_key, revoked_at IS NOT NULL AS revoked FROM certificates WHERE public_id=:id
+                UNION ALL
+                SELECT storage_key, TRUE AS revoked FROM revoked_certificate_history WHERE public_id=:id
+                """).param("id",id).query((row,index) -> new Verification(row.getString(1),row.getBoolean(2)))
                 .optional().orElseThrow(QuizService::missing);
+        if (state.revoked()) throw new ResponseStatusException(HttpStatus.GONE);
+        if (state.key() == null || !state.key().startsWith("certificates/")) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "The issued certificate file is unavailable.");
+        }
+        return state.key();
     }
 
     List<Certificate> list(long course,long student,boolean admin) {
@@ -363,7 +371,7 @@ class AcademicRecords {
     }
 
     private String verificationUrl(String id) {
-        return webOrigin.replaceFirst("/+$","") + "/certificates/verify?id=" + id;
+        return CertificateVerificationController.verificationUrl(id);
     }
 
     private String storeView(String id,byte[] pdf) {

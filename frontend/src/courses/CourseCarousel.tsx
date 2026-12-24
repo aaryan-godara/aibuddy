@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { get } from '../identity/api';
-import { Cover, CourseCards, courseHref, Load } from './course-ui';
+import { Cover, CourseCards, courseHref } from './course-ui';
 import type { Course } from './course-ui';
 import { useCarouselRotation } from './DashboardSlides';
 
@@ -44,15 +44,6 @@ export function StudentCourseCarousel({ courses }: { courses: Course[] }) {
       <button type="button" aria-label="Previous enrolled course" onClick={() => move(-1)}>‹</button>
       <button type="button" aria-label="Next enrolled course" onClick={() => move(1)}>›</button>
     </div>}
-  </div>;
-}
-
-export function PopularCourses() {
-  return <div className="popular-courses">
-    <Load<Course[]> endpoint="/courses/popular">{courses => courses.length
-      ? <CourseCarousel courses={courses} /> : <p className="workspace-panel">No published courses to browse yet.</p>}
-    </Load>
-    <a className="button-outline" href="/courses">Browse courses</a>
   </div>;
 }
 

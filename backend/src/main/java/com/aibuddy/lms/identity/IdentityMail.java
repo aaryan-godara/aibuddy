@@ -4,6 +4,8 @@ import java.net.URI;
 import java.util.Set;
 import java.util.concurrent.ThreadPoolExecutor;
 
+import com.aibuddy.lms.mail.BrandedMail;
+import jakarta.mail.MessagingException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -16,8 +18,6 @@ import org.springframework.core.env.Profiles;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.core.task.TaskRejectedException;
 import org.springframework.mail.MailException;
-import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -27,11 +27,10 @@ import org.springframework.transaction.event.TransactionalEventListener;
 class IdentityMail {
     private static final Logger LOG = LoggerFactory.getLogger(IdentityMail.class);
     private final TaskExecutor executor;
-    private final JavaMailSender sender;
+    private final BrandedMail sender;
     private final URI origin;
-    private final String from;
 
-    IdentityMail(@Qualifier("identityMailExecutor") TaskExecutor executor, JavaMailSender sender,
+    IdentityMail(@Qualifier("identityMailExecutor") TaskExecutor executor, BrandedMail sender,
                  @Value("${ai-buddy.identity.web-origin}") URI origin,
                  @Value("${ai-buddy.identity.from}") String from, Environment environment) {
         boolean local = environment.acceptsProfiles(Profiles.of("local"));
@@ -45,7 +44,6 @@ class IdentityMail {
         this.executor = executor;
         this.sender = sender;
         this.origin = origin;
-        this.from = from;
     }
 
     @TransactionalEventListener
@@ -61,7 +59,7 @@ class IdentityMail {
                     "Administrator email: " + event.recipient() + "\nTemporary password: " + event.temporaryPassword()
                     + "\n\nOpen this one-time link and choose a different password before signing in:\n" + link
                     + "\n\nThis invitation expires in " + IdentityStore.Purpose.INVITE.minutes + " minutes."
-                    + "\nIf you did not expect this message, ignore it.");
+                    + "\nIf you did not expect this message, ignore it.", link);
         });
     }
 
@@ -74,7 +72,7 @@ class IdentityMail {
                         + "Open the activation link in your latest invitation email."
                         + (administrator ? " Use the temporary password from that invitation." : "")
                         + "\n\nIf you can’t find the invitation or the link has expired, ask your institution to send a new one."
-                        + "\nIf you did not expect this message, ignore it."));
+                        + "\nIf you did not expect this message, ignore it.", null));
     }
 
     private void queue(Runnable delivery) {
@@ -89,18 +87,13 @@ class IdentityMail {
         URI link = origin.resolve(event.purpose().page + "#token=" + event.rawToken());
         deliver(event.recipient(), event.purpose().subject, "Open this one-time link in AI Buddy:\n" + link
                 + "\n\nThis link expires in " + event.purpose().minutes + " minutes."
-                + "\nIf you did not expect this message, ignore it.");
+                + "\nIf you did not expect this message, ignore it.", link);
     }
 
-    private void deliver(String recipient, String subject, String body) {
-        var message = new SimpleMailMessage();
-        message.setFrom(from);
-        message.setTo(recipient);
-        message.setSubject(subject);
-        message.setText(body);
+    private void deliver(String recipient, String subject, String body, URI link) {
         try {
-            sender.send(message);
-        } catch (MailException ex) {
+            sender.send(recipient, subject, body, link, null);
+        } catch (MailException | MessagingException ex) {
             LOG.warn("Identity mail delivery failed; use the resend flow.");
         }
     }

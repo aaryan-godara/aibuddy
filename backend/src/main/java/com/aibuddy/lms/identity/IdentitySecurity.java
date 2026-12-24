@@ -14,9 +14,13 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -26,6 +30,10 @@ import org.springframework.security.web.context.HttpSessionSecurityContextReposi
 import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 import org.springframework.session.web.http.DefaultCookieSerializer;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+
+import com.aibuddy.lms.assessment.CertificateVerificationController;
 
 @Configuration(proxyBeanMethods = false)
 @EnableScheduling
@@ -71,8 +79,18 @@ public class IdentitySecurity {
         @Bean
         SecurityFilterChain identityFilterChain(HttpSecurity http, IdentityStore store,
                                                 HttpSessionSecurityContextRepository contexts,
-                                                HttpSessionCsrfTokenRepository csrf) throws Exception {
+                                                HttpSessionCsrfTokenRepository csrf, Environment environment) throws Exception {
+            var certificateCors = new CorsConfiguration();
+            certificateCors.addAllowedOrigin(CertificateVerificationController.PARTNER_ORIGIN);
+            if (environment.acceptsProfiles(Profiles.of("local"))) {
+                certificateCors.addAllowedOrigin(CertificateVerificationController.LOCAL_ORIGIN);
+            }
+            certificateCors.addAllowedMethod(HttpMethod.GET);
+            certificateCors.addAllowedHeader(HttpHeaders.ACCEPT);
+            var cors = new UrlBasedCorsConfigurationSource();
+            cors.registerCorsConfiguration(CertificateVerificationController.PDF_ROUTE, certificateCors);
             return http
+                    .cors(settings -> settings.configurationSource(cors))
                     .securityContext(security -> security.securityContextRepository(contexts))
                     .csrf(protection -> protection.csrfTokenRepository(csrf)
                             .ignoringRequestMatchers("/api/v1/webhooks/zoom"))
@@ -86,7 +104,9 @@ public class IdentitySecurity {
                                     "/actuator/health/readiness", AUTH + "csrf").permitAll()
                             .requestMatchers(HttpMethod.GET, "/api/v1/courses", "/api/v1/courses/*",
                                     "/api/v1/courses/*/thumbnail", "/api/v1/courses/*/curriculum").permitAll()
-                            .requestMatchers(HttpMethod.GET, "/api/v1/certificates/verify", "/api/v1/certificates/verify/image").permitAll()
+                            .requestMatchers(HttpMethod.GET, CertificateVerificationController.PDF_ROUTE)
+                            .access((authentication, context) -> new AuthorizationDecision(
+                                    certificateCors.checkOrigin(context.getRequest().getHeader(HttpHeaders.ORIGIN)) != null))
                              .requestMatchers(HttpMethod.GET, "/api/v1/maintenance/active").permitAll()
                             .requestMatchers(HttpMethod.POST, "/api/v1/webhooks/zoom").permitAll()
                             .requestMatchers(HttpMethod.POST, AUTH + "register", AUTH + "verify-email",
