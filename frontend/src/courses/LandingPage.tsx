@@ -1,72 +1,72 @@
-import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, School, Search } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { ArrowRight, Search } from 'lucide-react';
 import logo from '../assets/ai-buddy-logo-transparent.png';
-import { ThemeToggle } from '../ThemeToggle';
-import { Cover, courseCategory, courseHref, Load, schoolLevels } from './course-ui';
-import type { Course } from './course-ui';
-import { Collaboration, ImpactHero, LandingHelp, LearningProgress } from './LandingShowcase';
+import { schoolLevels } from './course-ui';
+import { useScrollSteps } from './useScrollSteps';
+import { ImpactHero, LandingHelp, LearningProgress } from './LandingShowcase';
+import { Certification, CollegePathways, ProjectsAndStructure, SloganStrip, TrackSelector, Wordmark } from './LandingSections';
 import './landing.css';
 
 const schoolPaths = [
-  { level: 'BASIC', ages: 'Ages 6–10', detail: 'Start with the basics of AI and coding.' },
-  { level: 'INTERMEDIATE', ages: 'Ages 11–14', detail: 'Build on the basics with more practice.' },
-  { level: 'ADVANCED', ages: 'Ages 15–17', detail: 'Explore more advanced AI and coding topics.' },
+  { level: 'BASIC', ages: 'Ages 6–10', name: 'Discover', modules: 10, focus: 'Start with an idea', detail: 'Build confidence with AI tools.' },
+  { level: 'INTERMEDIATE', ages: 'Ages 11–14', name: 'Create', modules: 16, focus: 'Connect tools into apps', detail: 'Build working AI applications.' },
+  { level: 'ADVANCED', ages: 'Ages 15–17', name: 'Lead', modules: 12, focus: 'Build intelligent systems', detail: 'Explore agents, data and leadership.' },
 ] as const;
 
-function LearningPaths() {
-  const [institution, setInstitution] = useState(false);
+const pathRoute = 'M125 196 Q250 66 375 148 Q500 18 625 100 Q750 -30 875 52';
 
-  return <section className="landing-shell landing-paths" id="learning-paths"
-    aria-labelledby="learning-paths-title" data-reveal>
+function LearningPaths() {
+  const { panel, selected, select } = useScrollSteps(schoolPaths.length + 1);
+  function cardProps(index: number) {
+    return {
+      'data-highlighted': selected === index,
+      onPointerMove(event: React.PointerEvent) {
+        if (event.pointerType === 'mouse') select(index);
+      },
+      onPointerLeave: () => select(undefined),
+      onFocus: () => select(index),
+      onBlur: () => select(undefined),
+    };
+  }
+  return <section className="landing-shell landing-paths" id="learning-paths" aria-labelledby="learning-paths-title" data-reveal>
     <div className="landing-section-heading">
       <div>
         <p className="landing-kicker">Learning paths</p>
-        <h2 id="learning-paths-title">Where will you begin?</h2>
-        <p>{institution ? 'Find the right contact for your school or college.'
-          : 'Use these suggested ages to find a starting point that suits you.'}</p>
-      </div>
-      <div className="landing-audience" role="group" aria-label="Choose your audience">
-        <button type="button" aria-pressed={!institution} onClick={() => setInstitution(false)}>Students</button>
-        <button type="button" aria-pressed={institution} onClick={() => setInstitution(true)}>Institutions</button>
+        <h2 id="learning-paths-title">Start with <em>Discover.</em><br />Climb to Lead<span>.</span></h2>
+        <p>Build through the school levels or choose a college pathway.</p>
       </div>
     </div>
-    {institution ? <div className="landing-institution">
-      <School size={30} aria-hidden="true" />
-      <div><h3>Bring AI learning to your institution</h3>
-        <p>Explore the School and College catalog or find your institution’s contact and support options.</p></div>
-      <div className="landing-institution-actions">
-        <a className="landing-button" href="/contact">Contact and support <ArrowRight size={19} aria-hidden="true" /></a>
-        <a href="/courses">View course catalog</a>
-      </div>
-    </div> : <div className="landing-path-groups">
-      <svg className="ridgeline-route" viewBox="0 0 1200 240" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M0 216 C115 236 170 121 260 162 S414 139 491 130 S617 145 696 105 S840 111 920 68 S1080 47 1200 5" />
+    <div className="landing-path-groups" ref={panel}>
+      <svg className="ridgeline-route" viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true">
+        <path d={pathRoute} />
+        {[196, 148, 100, 52].map((y, index) => <circle key={y} cx={125 + 250 * index} cy={y} r="6" />)}
+        <circle className="route-accent" r="5" style={{ offsetPath: `path("${pathRoute}")` }} />
       </svg>
-      <section aria-labelledby="school-paths-title">
-        <h3 id="school-paths-title">School</h3>
-        <div className="landing-school-grid">
-          {schoolPaths.map(({ level, ages, detail }, index) => <article className="landing-path-card" key={level}>
-            <span className="ridgeline-node" aria-hidden="true">0{index + 1}</span>
-            <p className="landing-path-age">School / {ages}</p>
-            <h4><a className="stretched-course-link" href={`/courses?audience=SCHOOL&schoolLevel=${level}`}>
-              {schoolLevels[level]}<span className="visually-hidden"> school courses, {ages}</span>
-            </a></h4>
-            <p>{detail}</p>
-            <ArrowRight className="landing-path-arrow" size={20} aria-hidden="true" />
-          </article>)}
-        </div>
+      <section className="landing-school-grid" aria-labelledby="school-paths-title">
+        <h3 className="visually-hidden" id="school-paths-title">School</h3>
+        {schoolPaths.map(({ level, ages, name, modules, focus, detail }, index) => <article className="landing-path-card" key={level} {...cardProps(index)}>
+          <div className="landing-path-meta"><span>{schoolLevels[level]} &middot; {ages}</span><span>{modules} modules</span></div>
+          <span className="ridgeline-node" aria-hidden="true">0{index + 1}</span>
+          <h4><a className="stretched-course-link" href={`/courses?audience=SCHOOL&schoolLevel=${level}`}>
+            {name}<span className="visually-hidden"> &mdash; {schoolLevels[level]} school courses, {ages}</span>
+          </a></h4>
+          <p className="landing-path-focus">{focus}</p>
+          <p>{detail}</p>
+          <ArrowRight className="landing-path-arrow" size={20} aria-hidden="true" />
+        </article>)}
       </section>
-      <section aria-labelledby="college-path-title">
-        <h3 id="college-path-title">College</h3>
-        <article className="landing-path-card landing-path-college">
+      <section className="landing-college-grid" aria-labelledby="college-path-title">
+        <h3 className="visually-hidden" id="college-path-title">College</h3>
+        <article className="landing-path-card" {...cardProps(schoolPaths.length)}>
+          <div className="landing-path-meta"><span>College track &middot; Ages 18+</span><span>4 pathways</span></div>
           <span className="ridgeline-node" aria-hidden="true">04</span>
-          <p className="landing-path-age">College / Ages 18+</p>
-          <h4><a className="stretched-course-link" href="/courses?audience=COLLEGE">College courses</a></h4>
+          <h4><a className="stretched-course-link" href="/courses?audience=COLLEGE">College<span className="visually-hidden"> courses</span></a></h4>
+          <p className="landing-path-focus">Build a portfolio</p>
           <p>Develop AI and coding skills alongside your studies.</p>
           <ArrowRight className="landing-path-arrow" size={20} aria-hidden="true" />
         </article>
       </section>
-    </div>}
+    </div>
   </section>;
 }
 
@@ -93,47 +93,27 @@ export function LandingPage() {
       <nav aria-label="Public navigation">
         <a href="#learning-paths">Paths</a>
         <a href="/courses">Courses</a>
-        <a href="#collaboration">Collaboration</a>
         <a href="#faq">FAQs</a>
-        <a href="#contact">Support</a>
+        <a href="#footer-contact">Contact</a>
       </nav>
       <form className="landing-search" role="search" action="/courses">
         <button type="submit" aria-label="Search courses"><Search size={19} aria-hidden="true" /></button>
         <input type="search" name="q" aria-label="Search courses" placeholder="Search courses" maxLength={160} />
       </form>
-      <ThemeToggle />
+
       <a className="landing-button" href="/login">Sign in</a>
     </header>
     <main id="landing-main" ref={main}>
       <ImpactHero />
+      <SloganStrip />
+      <Certification />
+      <TrackSelector />
       <LearningPaths />
-      <Collaboration />
-      <div className="ridgeline-library">
-      <section className="landing-shell landing-popular" aria-labelledby="popular-title" data-reveal>
-        <div className="landing-section-heading">
-          <div><p className="landing-kicker">Course library</p><h2 id="popular-title">Popular courses</h2></div>
-          <form className="landing-search ridgeline-library-search" role="search" action="/courses">
-            <button type="submit" aria-label="Search the library"><Search size={18} aria-hidden="true" /></button>
-            <input type="search" name="q" aria-label="Search the course library" placeholder="Search courses" maxLength={160} />
-          </form>
-        </div>
-        <Load<Course[]> endpoint="/courses/popular" loading="Loading popular courses…">{courses => courses.length
-          ? <div className="landing-grid">{courses.slice(0, 3).map(course => <article className="landing-card" key={course.id}>
-              <Cover course={course} />
-              <div>
-                <p>{courseCategory(course)}</p>
-                <h3><a className="stretched-course-link" href={courseHref(course)}>{course.title}</a></h3>
-                <p className="landing-enrollment">{course.enrolled ? 'Enrolled'
-                  : course.enrollmentOpen ? 'Free enrollment' : 'Enrollment closed'}</p>
-              </div>
-            </article>)}</div>
-          : <p className="workspace-panel">No published courses to browse yet.</p>}
-        </Load>
-        <a className="landing-text-link ridgeline-all" href="/courses">View all courses <ArrowRight size={18} aria-hidden="true" /></a>
-      </section>
-      </div>
+      <CollegePathways />
+      <ProjectsAndStructure />
       <LearningProgress />
       <LandingHelp />
+      <Wordmark />
     </main>
   </div>;
 }

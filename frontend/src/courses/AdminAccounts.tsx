@@ -21,7 +21,7 @@ export function AccountStatusFilter() {
 export function ManageAccount({ person, directory }: { person: Person; directory: string }) {
   const endpoint = `/admin/users/${person.id}`;
   const disabled = person.status === 'DISABLED';
-  return <>
+  return <div className="manage-user">
     <section className="workspace-panel edit-panel">
       <h2>Account details <Pill>{humanStatus(person.status)}</Pill></h2>
       <Load<Profile> endpoint={`${endpoint}/profile`}>{profile =>
@@ -54,13 +54,15 @@ export function ManageAccount({ person, directory }: { person: Person; directory
           location.assign(directory);
         }} />
       </div>
-      <h3>Account audit history</h3>
+    </section>
+    <section className="workspace-panel">
+      <h2>Account audit history</h2>
       <Load<Audit[]> endpoint={`${endpoint}/audit`}>{rows => rows.length ? <ul>
         {rows.map(row => <li key={row.id}>{humanStatus(row.event)} · {row.actorName ?? 'System'} ·{' '}
           <time dateTime={row.occurredAt}>{formatIndiaTime(row.occurredAt)}</time></li>)}
       </ul> : <p>No account changes recorded.</p>}</Load>
     </section>
-  </>;
+  </div>;
 }
 
 export function TeacherAssignments({ id, count }: { id: number; count: number }) {

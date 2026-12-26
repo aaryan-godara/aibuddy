@@ -22,12 +22,19 @@ test('policy and support links work from public, information and workspace pages
     for (const [path, heading, anchor] of [['/about', 'About Us', '#footer-about'], ['/contact', 'Contact Us', '#footer-contact']]) {
       await page.goto(path);
       await expect(page).toHaveURL(url => url.pathname === '/' && url.hash === anchor);
-      await expect(page.getByRole('contentinfo').getByRole('heading', { name: heading, level: 2 })).toBeVisible();
+      const target = page.locator(anchor);
+      await expect(target).toBeVisible();
+      await expect(target.getByRole('heading', { name: heading, level: 2 })).toBeAttached();
+      const partner = page.getByRole('contentinfo').getByRole('link', { name: /Innovation & Incubation Cell/ });
+      await partner.scrollIntoViewIfNeeded();
+      await expect(partner.locator('img')).toHaveCount(2);
+      await expect.poll(() => partner.locator('img').evaluateAll(images =>
+        images.every(image => (image as HTMLImageElement).naturalWidth > 0))).toBe(true);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
     }
     await page.goto('/notifications');
     await expect(page.getByRole('heading', { name: 'No notifications yet' })).toBeVisible();
-    await expect(footer.getByRole('link')).toHaveCount(6);
+    await expect(footer.getByRole('link', { name: 'School courses' })).toHaveAttribute('href', '/courses?audience=SCHOOL');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
     await page.screenshot({ path: info.outputPath(`workspace-footer-${viewport.width}x${viewport.height}.png`), fullPage: true });
   }

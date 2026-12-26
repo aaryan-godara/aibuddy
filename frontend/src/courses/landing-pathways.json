@@ -1,0 +1,182 @@
+[
+  {
+    "name": "Forward Deployed Engineering",
+    "promise": "Solve a customer’s problem",
+    "levels": [
+      {
+        "desc": "Learn how AI products meet real customers. Map a customer’s problem before touching a model.",
+        "topics": [
+          "How AI products are deployed",
+          "Talking to users, finding the real problem",
+          "Prompting and prototyping fast",
+          "Measuring whether it worked"
+        ],
+        "project": {
+          "title": "A problem brief + prototype",
+          "text": "Interview, define the problem, and prototype an AI solution for it."
+        }
+      },
+      {
+        "desc": "Build and ship a working solution inside a customer’s workflow — integrations, data and all.",
+        "topics": [
+          "APIs and integrations",
+          "Working with customer data",
+          "Customising models to a use case",
+          "Rollout, feedback and iteration"
+        ],
+        "project": {
+          "title": "A deployed customer solution",
+          "text": "A working AI feature, integrated where the customer actually works."
+        }
+      },
+      {
+        "desc": "Own the outcome end to end: scope, build, deploy, measure — and present the impact.",
+        "topics": [
+          "Scoping ambiguous problems",
+          "Reliability and guardrails",
+          "Impact measurement",
+          "Stakeholder communication"
+        ],
+        "project": {
+          "title": "An end-to-end deployment",
+          "text": "From first conversation to measured impact, presented as a case study."
+        }
+      }
+    ]
+  },
+  {
+    "name": "Generative AI Engineering",
+    "promise": "Build a document assistant",
+    "levels": [
+      {
+        "desc": "Understand how generative models work, and build your first useful application on top of one.",
+        "topics": [
+          "How large language models work",
+          "Prompt engineering in depth",
+          "APIs and model selection",
+          "Building a first AI app"
+        ],
+        "project": {
+          "title": "A document assistant (v1)",
+          "text": "Ask questions of a document and get grounded, useful answers."
+        }
+      },
+      {
+        "desc": "Make it production-grade: retrieval, evaluation and interfaces people trust.",
+        "topics": [
+          "Retrieval-augmented generation (RAG)",
+          "Embeddings and vector search",
+          "Evaluation and quality checks",
+          "Cost, latency and safety"
+        ],
+        "project": {
+          "title": "A production document assistant",
+          "text": "Retrieval, citations and evaluation — an assistant you can defend in review."
+        }
+      },
+      {
+        "desc": "Fine-tune, optimise and architect generative systems for scale.",
+        "topics": [
+          "Fine-tuning and adaptation",
+          "Multimodal models",
+          "System architecture at scale",
+          "Responsible AI in production"
+        ],
+        "project": {
+          "title": "A scaled GenAI system",
+          "text": "An architected, evaluated system with a clear technical write-up."
+        }
+      }
+    ]
+  },
+  {
+    "name": "Agentic AI Engineering",
+    "promise": "Make an agent use tools",
+    "levels": [
+      {
+        "desc": "Move from chatbots to agents: systems that plan, act and check their own work.",
+        "topics": [
+          "What makes a system “agentic”",
+          "Tool calling and function use",
+          "Planning and reasoning loops",
+          "Memory and context"
+        ],
+        "project": {
+          "title": "A single-tool agent",
+          "text": "An agent that completes a real task by calling tools, step by step."
+        }
+      },
+      {
+        "desc": "Build multi-step, multi-tool agents that recover from failure.",
+        "topics": [
+          "Multi-agent workflows",
+          "Orchestration frameworks",
+          "Error handling and retries",
+          "Human-in-the-loop design"
+        ],
+        "project": {
+          "title": "A multi-tool workflow agent",
+          "text": "An agent that runs a full workflow — and knows when to ask a human."
+        }
+      },
+      {
+        "desc": "Evaluate, secure and deploy agents that real teams can depend on.",
+        "topics": [
+          "Agent evaluation and observability",
+          "Security and permissions",
+          "Deployment and monitoring",
+          "Cost and reliability trade-offs"
+        ],
+        "project": {
+          "title": "A deployable agent system",
+          "text": "Evaluated, observable and safe — ready to show in a portfolio review."
+        }
+      }
+    ]
+  },
+  {
+    "name": "GTM Engineering",
+    "promise": "Turn business data into decisions",
+    "levels": [
+      {
+        "desc": "Use AI and data to understand customers, markets and growth levers.",
+        "topics": [
+          "GTM fundamentals",
+          "Working with business data",
+          "AI for research and analysis",
+          "Dashboards that answer questions"
+        ],
+        "project": {
+          "title": "A market & customer analysis",
+          "text": "Turn raw business data into a clear, decision-ready story."
+        }
+      },
+      {
+        "desc": "Automate go-to-market workflows with AI — outreach, scoring and reporting.",
+        "topics": [
+          "Lead scoring with AI",
+          "Automated outreach workflows",
+          "CRM data and enrichment",
+          "Experiment design"
+        ],
+        "project": {
+          "title": "An automated GTM workflow",
+          "text": "A working automation that saves a team real hours every week."
+        }
+      },
+      {
+        "desc": "Build the systems behind growth: pipelines, predictions and decision tools.",
+        "topics": [
+          "Predictive models for growth",
+          "Data pipelines for GTM",
+          "Attribution and forecasting",
+          "Building internal tools"
+        ],
+        "project": {
+          "title": "A growth decision system",
+          "text": "Predictions and dashboards a leadership team can act on."
+        }
+      }
+    ]
+  }
+]

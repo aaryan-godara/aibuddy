@@ -22,7 +22,7 @@
   --heading-font: 'Inter Variable', 'Segoe UI', sans-serif;
   font-family: var(--heading-font);
 }
-:root[data-theme='dark'] {
+:root {
   --canvas: #1b131a;
   --surface: #261d25;
   --chrome: #241922;
@@ -85,7 +85,7 @@
   background: url('../assets/sidebar-wave.png') center bottom / 100% 100% no-repeat;
   mask-image: linear-gradient(transparent, black 18%);
 }
-:root[data-theme='dark'] .workspace-sidebar::after { opacity: .38; }
+:root .workspace-sidebar::after { opacity: .38; }
 .workspace-brand { inset-block-start: auto; margin: 0 .3rem clamp(.65rem,4.8vh,3rem); padding: .12rem .35rem; }
 .workspace-brand img { width: 100%; height: clamp(2.5rem,5.7vh,3.6rem); object-fit: contain; object-position: left; }
 .workspace-name { color: var(--muted); margin-block: .05rem .68rem; font-size: .73rem; font-weight: 750; }
@@ -100,7 +100,7 @@
 }
 .workspace-topbar form { max-width: clamp(22rem,27vw,31rem); }
 .workspace-topbar .workspace-search input:not([type='checkbox']) { font-size: .82rem; padding-block: .43rem; }
-.workspace-topbar :is(.theme-toggle,.notification-bell) { width: 2.35rem; height: 2.35rem; border-radius: .76rem; }
+.workspace-topbar .notification-bell { width: 2.35rem; height: 2.35rem; border-radius: .76rem; }
 .workspace-topbar label.workspace-search { border-radius: .8rem; box-shadow: 0 1px 5px #7411390a; }
 .workspace-search kbd { color: var(--muted); border-radius: .35rem; background: var(--rose); font-family: inherit; font-size: .72rem; line-height: 1.2; padding: .2rem .35rem; white-space: nowrap; }
 .workspace-search:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
@@ -254,7 +254,7 @@
 .overview-band[data-tone='accent'] .overview-intro h2 { font-size: clamp(1.1rem,1.36vw,1.45rem); }
 .overview-band[data-tone='accent'] .overview-metrics { flex-basis: 48%; }
 .overview-band[data-tone='accent'] .overview-metrics > div { background: linear-gradient(145deg,#ffffff24,#ffffff0a); }
-:root[data-theme='dark'] .overview-intro img, :root[data-theme='dark'] .dashboard-summary img { mix-blend-mode: normal; border-radius: .75rem; }
+:root .overview-intro img, :root .dashboard-summary img { mix-blend-mode: normal; border-radius: .75rem; }
 .workspace .collection-toolbar { gap: .75rem; margin-block: clamp(1.1rem,1.75vw,1.9rem); }
 .workspace .collection-toolbar select { border: 1px solid var(--line); border-radius: .65rem; padding: .55rem .72rem; font-weight: 620; background: var(--surface); font-size: .82rem; }
 .workspace .collection-toolbar select:last-child { width: 9.8rem; }

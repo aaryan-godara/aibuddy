@@ -1,3 +1,4 @@
+import { changePage } from '../motion';
 import { Fragment, useEffect, useState } from 'react';
 import { AuthForm, confirmedPassword, EmailField, NameField, PasswordFields } from './AuthForm';
 import { ApiError, get, homeFor, post } from './api';
@@ -40,19 +41,26 @@ export function Workspace({ path: initialPath }: { path: string }) {
       const url = new URL(link.href);
       if (url.origin !== location.origin || requiredRole(url.pathname) !== role || url.hash || url.href === location.href) return;
       event.preventDefault();
-      history.pushState(null, '', url);
-      setRoute(url.pathname + url.search);
+      const changed = url.pathname !== location.pathname;
+      history.pushState({ ridgeIndex: (history.state?.ridgeIndex ?? 0) + 1 }, '', url);
+      index = history.state.ridgeIndex;
+      changePage(() => setRoute(url.pathname + url.search), changed);
       document.querySelector<HTMLElement>('#workspace-main')?.focus({ preventScroll: true });
       window.scrollTo(0, 0);
     }
-    const restore = () => setRoute(location.pathname + location.search);
+    let index = history.state?.ridgeIndex ?? 0;
+    const restore = () => {
+      const next = history.state?.ridgeIndex ?? 0;
+      changePage(() => setRoute(location.pathname + location.search), location.pathname !== path, next < index);
+      index = next;
+    };
     document.addEventListener('click', navigate);
     window.addEventListener('popstate', restore);
     return () => {
       document.removeEventListener('click', navigate);
       window.removeEventListener('popstate', restore);
     };
-  }, [signedIn, role]);
+  }, [signedIn, role, path]);
 
   useEffect(() => {
     let current = true;
@@ -120,7 +128,7 @@ export function Workspace({ path: initialPath }: { path: string }) {
       : path === '/account/profile' ? <ProfilePage profile={profile} onSaved={(name, hasPhoto) => {
         setProfile({ ...profile, name, hasPhoto, photoVersion: Date.now() });
       }} />
-      : path === '/account/security' ? <AccountSecurity />
+      : path === '/account/security' ? <AccountSecurity profile={profile} />
       : path === '/admin/administrators' ? <AdministratorDirectory />
       : path === '/admin/teachers/register' ? <TeacherInvitation />
       : path === '/admin/teachers' ? <TeacherDirectory />
@@ -134,10 +142,12 @@ export function Workspace({ path: initialPath }: { path: string }) {
   </WorkspaceShell>;
 }
 
-function AccountSecurity() {
+function AccountSecurity({ profile }: { profile: Profile }) {
   return <>
     <PageHeading title="Account security" description="Changing your password signs you out on all devices." />
+    <div className="security-layout">
     <section className="workspace-panel edit-panel">
+      <h2>Change password</h2>
       <AuthForm label="Update password" onSubmit={async (fields) => {
         await post('/auth/change-password', {
           currentPassword: fields.get('current'), newPassword: confirmedPassword(fields),
@@ -148,6 +158,8 @@ function AccountSecurity() {
         <PasswordFields firstLabel="New password" />
       </AuthForm>
     </section>
+    <aside className="security-art"><span className="page-eyebrow">{profile.role}</span>{profile.name}</aside>
+    </div>
   </>;
 }
 

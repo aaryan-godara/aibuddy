@@ -12,6 +12,8 @@ import './style.css';
 import './courses/workspace.css';
 import './courses/crimson-studio.css';
 import './ridgeline.css';
+import './night.css';
+import './motion';
 
 type Status = 'idle' | 'checking' | 'ready' | 'unavailable';
 

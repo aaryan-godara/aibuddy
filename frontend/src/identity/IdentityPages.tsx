@@ -1,12 +1,10 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import logo from '../assets/ai-buddy-logo-transparent.png';
-import illustration from '../assets/course-ml-reference.png';
 import { AuthForm, confirmedPassword, EmailField, NameField, PasswordFields } from './AuthForm';
 import { ApiError, homeFor, post } from './api';
 import type { Profile } from './api';
-import { ThemeToggle } from '../ThemeToggle';
-import { brandTagline } from '../branding';
+import { brandTaglineLead, brandTaglineFinish } from '../branding';
 import { GoogleLogin } from './GoogleLogin';
 
 function finishLogin(profile: Profile) {
@@ -38,25 +36,28 @@ type LayoutProps = {
 };
 
 export function IdentityLayout({ title, intro, children, centered = false }: LayoutProps) {
+  const legal = ['/terms', '/privacy'].includes(location.pathname);
   return (
     <>
       <header className="identity-header">
         <a href="/"><img src={logo} alt="AI Buddy" /></a>
         <nav className="workspace-actions" aria-label="Account">
           <a href="/courses">Courses</a>
-          <a className="button-outline" href="/login">Sign in</a><ThemeToggle />
+          <a className="button-outline" href="/login">Sign in</a>
         </nav>
       </header>
-      <main className={centered ? 'identity-page centered' : 'identity-page'}>
+      <main data-access={location.pathname} className={centered ? 'identity-page centered' : 'identity-page'}>
         {!centered && <aside className="identity-aside" aria-label="AI Buddy">
-          <img className="aside-logo" src={logo} alt="" />
-          <p className="aside-title">{brandTagline}</p>
+          <p className="page-eyebrow">AI Buddy  /  School and college</p>
+          <p className="aside-title">{brandTaglineLead} <em>{brandTaglineFinish}</em></p>
           <p className="aside-copy">Your courses, live lectures and learning progress. All in one place.</p>
-          <img className="aside-illustration" src={illustration} alt="" />
         </aside>}
         <section className="identity-card" aria-labelledby="identity-title">
+          <div className="access-title">
+          <span className="page-eyebrow">{legal ? 'AI Buddy' : 'Account access'}</span>
           <h1 id="identity-title">{title}</h1>
           {intro && <p className="intro">{intro}</p>}
+          </div>
           {children}
         </section>
       </main>

@@ -97,11 +97,9 @@ export function TrendChart({ title, description, points, maximum, suffix = '', e
       });
     }
     const resize = new ResizeObserver(paint);
-    const theme = new MutationObserver(paint);
     resize.observe(element);
-    theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     paint();
-    return () => { resize.disconnect(); theme.disconnect(); };
+    return () => { resize.disconnect(); };
   }, [points, top, index, suffix]);
 
   return <figure className="workspace-panel trend-card" aria-labelledby={titleId}>

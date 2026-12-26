@@ -4,24 +4,21 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="referrer" content="no-referrer" />
-    <meta name="color-scheme" content="light dark" />
+    <meta name="color-scheme" content="dark" />
     <link rel="icon" type="image/png" href="/src/assets/ai-buddy-logo-transparent.png" />
+    <style>@view-transition { navigation: auto; }</style>
     <script>
       if (location.pathname === '/login') {
         const localLogin = ['localhost', '127.0.0.1'].includes(location.hostname) && !location.search;
         document.querySelector('meta[name="referrer"]').content =
           localLogin ? 'no-referrer-when-downgrade' : 'strict-origin-when-cross-origin';
       }
-      const systemDark = matchMedia('(prefers-color-scheme: dark)').matches;
-      let savedTheme;
-      try { savedTheme = localStorage.getItem('ai-buddy-theme'); } catch { /* Storage is optional. */ }
-      document.documentElement.dataset.theme =
-        savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : systemDark ? 'dark' : 'light';
     </script>
     <title>AI Buddy</title>
   </head>
   <body>
     <div id="root"></div>
+    <div id="ridge-wipe" aria-hidden="true"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

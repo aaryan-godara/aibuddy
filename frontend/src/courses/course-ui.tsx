@@ -2,11 +2,10 @@ import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ApiError, get } from '../identity/api';
 import type { Role } from '../identity/api';
-import learningArt from '../assets/course-ml-reference.png';
-import codeArt from '../assets/course-python-reference.png';
-import databaseArt from '../assets/course-db-reference.png';
+import learningArt from '../assets/ridgeline-fibre.jpg';
+import codeArt from '../assets/ridgeline-study.jpg';
+import databaseArt from '../assets/ridgeline-rings.jpg';
 import pythonArt from '../assets/python-cover.png';
-import webArt from '../assets/web-cover.png';
 import analysisArt from '../assets/analytics-cover.png';
 
 export const certificateCriteria = {
@@ -54,9 +53,10 @@ export function Cover({ course, className, role }: {
   const scope = course.status === 'PUBLISHED' || !role ? '' : `/${role.toLowerCase()}`;
   const image = course.customThumbnail ? `/api/v1${scope}/courses/${course.id}/thumbnail`
     : /\bpython\b/i.test(course.title ?? '') ? pythonArt
-      : course.cover === 'CODE' ? webArt
-        : /\b(data science|analytics|statistics)\b/i.test(course.title ?? '') ? analysisArt : covers[course.cover];
-  return <img src={image} alt="" className={className} />;
+      : /\b(data science|analytics|statistics)\b/i.test(course.title ?? '') ? analysisArt : covers[course.cover];
+  const shared = !role && course.id && /^\/(courses(\/\d+)?)?$/.test(location.pathname);
+  return <img src={image} alt="" data-custom={course.customThumbnail || undefined}
+    style={shared ? { viewTransitionName: 'course-' + course.id } : undefined} className={className} />;
 }
 
 export function Load<T>({ endpoint, children, loading = 'Loading…', refreshMs, refreshEvent, keepDataOnRefreshError }: {
@@ -122,7 +122,7 @@ export function PageHeading({ title, description, eyebrow, children }: {
 }) {
   return <header className="page-heading">
     <div>{eyebrow && <span className="page-eyebrow">{eyebrow}</span>}
-      <h1>{title}</h1>{description && <p>{description}</p>}</div>
+      <h1>{title === 'Find your next course' ? <>Find your next <em>course.</em></> : title.startsWith('Welcome back, ') ? <>Welcome back, <em>{title.slice(14)}</em></> : title}</h1>{description && <p>{description}</p>}</div>
     {children && <div className="workspace-actions">{children}</div>}
   </header>;
 }

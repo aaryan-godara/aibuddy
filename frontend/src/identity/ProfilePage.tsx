@@ -50,6 +50,7 @@ function ProfileEditor({ profile, details, onSaved }: {
       if (file.current) file.current.value = '';
       return 'Profile saved.';
     }}>
+      <h2>Personal details</h2>
       <label>Full name<input name="name" autoComplete="name" maxLength={120} defaultValue={saved.name} required /></label>
       <ProfileContactFields key={saved.phone} phone={saved.phone} email={saved.contactEmail} />
       <label>Verified sign-in email<input type="email" value={saved.email} aria-describedby="profile-email-help" readOnly /></label>

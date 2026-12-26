@@ -32,10 +32,10 @@
   font: 1rem/1.5 "Segoe UI", system-ui, sans-serif;
   color: var(--ink);
   background: var(--canvas);
-  color-scheme: light;
+  color-scheme: dark;
 }
 
-:root[data-theme='dark'] {
+:root {
   --ink: #f3ebee;
   --muted: #c1adb7;
   --canvas: #171116;
@@ -182,36 +182,18 @@ a:hover { color: var(--link-hover); }
   display: block;
 }
 
-:root[data-theme='dark'] :is(.identity-header > a, .aside-logo, .workspace-brand) {
+:root :is(.identity-header > a, .aside-logo, .workspace-brand) {
   background-color: #fcf8f9;
   border-radius: .65rem;
 }
 
-:root[data-theme='dark'] .aside-logo {
+:root .aside-logo {
   box-shadow: 0 0 0 .35rem #fcf8f9;
 }
 
-:root[data-theme='dark'] :is(.aside-illustration, .dashboard-hero img, .course-card > img,
+:root :is(.aside-illustration, .dashboard-hero img, .course-card > img,
   .dashboard-course-rows img, .detail-sidebar img, .progress-heading img, .inbox-art) {
   filter: brightness(.86);
-}
-
-.theme-toggle {
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  width: 2.65rem;
-  height: 2.65rem;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: .65rem;
-  background: var(--soft);
-  color: var(--link);
-  font-size: 1.35rem;
-  line-height: 1;
-}
-.theme-toggle:hover:not(:disabled), .workspace .workspace-topbar .theme-toggle:hover:not(:disabled) {
-  background: var(--selection);
 }
 
 .identity-page {
@@ -327,7 +309,7 @@ input:not([type='checkbox']) {
 }
 
 input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); }
-:root[data-theme='dark'] :is(input, textarea)::placeholder { color: var(--muted); opacity: .85; }
+:root :is(input, textarea)::placeholder { color: var(--muted); opacity: .85; }
 
 .checkbox {
   display: flex;

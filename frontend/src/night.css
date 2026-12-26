@@ -1,0 +1,418 @@
+/* Ridgeline, shared by public pages and the three role workspaces. */
+:root {
+  color-scheme: dark;
+  --canvas:#120f14; --ink:#fffaf6; --surface:#221d24; --soft:#30232d;
+  --field:#161218; --field-line:#655561; --line:#41353f; --control-line:#926774;
+  --muted:#dfd3d7; --link:#ffacbc; --link-hover:#ffd1da; --focus:#ff99af;
+  --accent:#b50636; --accent-hover:#cc1245; --card-shadow:none;
+  --rail-width:clamp(13rem,17vw,17.5rem); --inset:clamp(1rem,2.7vw,3rem);
+  --ease:cubic-bezier(.22,1,.36,1); --wine:#310d1d;
+  --banner:url('./assets/ridgeline-fibre.jpg');
+}
+body { font-family:var(--ridge-body); color:var(--ink) }
+body :is(a,button,summary,[role=button],label[for]) { cursor:default }
+body :is(a,button):disabled { cursor:not-allowed }
+body :is(.workspace,.landing,.identity-page,.public-courses,.site-footer) :is(h1,h2,h3,h4) {
+  font-family:var(--ridge-editorial); font-weight:400; letter-spacing:-.046em; line-height:1.08;
+}
+body :is(h1,h2,.aside-title) em { color:var(--link) }
+body :is(.workspace,.public-courses,.identity-page) :is(input:not([type=checkbox],[type=radio]),select,textarea) {
+  background-color:var(--field); border-color:var(--field-line); color:var(--ink); border-radius:.55rem;
+}
+body :is(.workspace,.public-courses,.identity-page) :is(button[type=submit],.workspace-button,.button-outline,.assistant-launcher) {
+  border-radius:99rem; min-height:2.75rem; padding:.68rem 1.3rem;
+}
+body .workspace .button-outline { background:transparent; color:var(--link) }
+body .workspace .button-outline:hover { background:var(--selection) }
+body .page-eyebrow,.workspace .page-heading>div:first-child:not(:has(.page-eyebrow))::before {
+  display:block; color:#ffb3c0; font:400 .79rem/1.4 var(--ridge-mono);
+  margin:0 0 1rem; text-transform:uppercase; letter-spacing:.05em;
+}
+.page-eyebrow::before { content:""; display:inline-block; vertical-align:middle; width:1.7rem; border-top:1px solid; margin-right:.75rem }
+
+/* The PDF keeps the navigation and toolbars white. */
+:root :is(.identity-header>a,.landing-brand,.site-footer .site-footer-brand,.workspace-sidebar .workspace-brand,.landing-partner-brand:first-child) {
+  background:none; padding:0; box-shadow:none; border:none;
+}
+body :is(.identity-header,.landing-header) {
+  background:white; width:min(92%,85rem); min-height:clamp(4rem,5.55vw,5.5rem); gap:1.5rem;
+  color:#161116; --focus:#940325; color-scheme:light;
+}
+body .identity-header .workspace-actions { flex:1; justify-content:space-between }
+body .identity-header .workspace-actions>a:not(.button-outline) { background:none; color:#161116; padding:0; border:none }
+body :is(.identity-header .button-outline,.landing-header .landing-button) { background:#9d0026; color:white; padding:.8rem 1.45rem; border:0 }
+:is(.identity-header .button-outline,.landing-header .landing-button)::after { content:"↗" / ""; margin-left:1em }
+body .identity-page:not(.centered) { width:min(92%,85rem); padding:0; margin:3rem auto 5rem; gap:6%; align-items:start }
+@media (min-width:901px) {
+  body .identity-page:not(.centered) { grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) }
+}
+body .identity-aside {
+  background:linear-gradient(180deg,#2100109e,transparent 66%,#160613b0),url('./assets/ridgeline-summit.jpg') 10% bottom/cover;
+  min-height:clamp(38rem,51vw,50rem); padding:clamp(2rem,3.8vw,4rem); border-radius:1.6rem; border:none;
+}
+body .identity-aside::after { content:none }
+body .identity-aside .aside-title { font:400 clamp(3rem,4.7vw,5rem)/1.04 var(--ridge-editorial); letter-spacing:-.05em; max-width:none }
+.aside-title em { display:block }
+.identity-aside .aside-copy { font-size:1.2rem; max-width:29ch }
+body .identity-page .identity-card { background:transparent; border:0; padding:2rem 0; box-shadow:none; width:100%; max-width:34rem }
+body .identity-card h1 { font-size:clamp(2.4rem,3.65vw,4rem) }
+
+/* Public library and the public, material-free course overview. */
+body .public-courses { background:#151116 }
+.public-courses .workspace-main { width:min(92%,85rem); padding:clamp(2rem,5vw,5rem) 0 }
+body .public-courses .page-heading { background:none; border:none }
+body .public-courses :is(.page-heading,.catalog-hero) h1 { font-size:clamp(2.6rem,5.35vw,5.8rem); margin:1rem 0 1.6rem }
+body .public-courses .workspace-main :is(.catalog-filter,.course-card) { background:none; border:0; padding:0; box-shadow:none }
+body .public-courses .catalog-filter button[type=submit], body .catalog-hero .workspace-button { color:#161116; background:white }
+.public-courses .course-grid { margin-block:3rem 1rem; gap:1.35rem }
+body .public-courses .workspace-main .course-card { border-bottom:1px solid var(--line); border-radius:0 }
+body .public-courses .course-card > img { width:100%; height:auto; aspect-ratio:1.78; object-fit:contain; object-position:right; border-radius:.8rem; background:#180d18; filter:none }
+body .public-courses .course-card > div { padding:1.25rem 0 }
+body .public-courses .course-card h3 { font-size:clamp(1.5rem,2.1vw,2.35rem); margin:.8rem 0 }
+body .public-courses .course-card h3 a { color:var(--ink) }
+.catalog-hero,.catalog-description { display:grid; grid-template-columns:1.2fr 1fr; align-items:center; gap:4vw; padding:1vw }
+.catalog-hero img { width:100%; aspect-ratio:1.35; background:var(--wine); object-fit:contain; object-position:right; border-radius:1rem }
+.catalog-hero .workspace-actions { margin-top:1.4rem }
+.catalog-description { grid-template-columns:1fr 2fr; padding-block:4vw; border-top:1px solid var(--line); margin-top:4vw }
+.catalog-description h2 { font-size:clamp(2rem,3vw,3rem) }
+.catalog-description p { color:var(--muted); line-height:1.7 }
+
+/* Workspaces */
+body .workspace { font-size:clamp(.94rem,1.12vw,1.1rem); background:var(--canvas) }
+body .workspace-sidebar { background:linear-gradient(#1b121b,#29101d 68%,#430e22); overflow-y:auto; border-color:#492130 }
+body .workspace-sidebar .workspace-brand { margin:1.3rem auto 2.45rem; width:75%; height:auto }
+body .workspace-brand img { width:100%; max-height:3.5rem; object-fit:contain }
+body .workspace-sidebar .workspace-name { padding-left:.8rem; font-size:.78rem; color:var(--link) }
+body .workspace-sidebar .workspace-nav-item { padding:.75rem 1rem; border-radius:99rem; min-height:2.8rem; font-size:.98rem; font-weight:400; gap:.9rem }
+body .workspace-sidebar .workspace-nav-item[aria-current] { background:#ad002e; color:#fff; box-shadow:none; font-weight:600 }
+.workspace-nav-item[aria-current]::after { content:"↗" / ""; margin-left:auto }
+body .workspace-body .workspace-topbar {
+  background:white; border:0; margin:1.5rem var(--inset) 0; padding:.35rem 1.5rem; min-height:3.65rem;
+  border-radius:3rem; color:#19131a; justify-content:flex-start;
+}
+.workspace-topbar form { margin-right:auto }
+body .workspace .workspace-topbar :is(.workspace-search,.workspace-search input[type=search],.workspace-menu summary,.notification-bell) {
+  color-scheme:light; background:transparent; color:#1a1219; border:0; box-shadow:none; --ink:#1a1219; --muted:#685f60; --focus:#a30026;
+}
+body .workspace-search kbd { color:#53434a; background:#f6f1ec; border-radius:99rem; padding:.35rem .7rem }
+.workspace-body .workspace-topbar .avatar { color:white; background:var(--wine) }
+body .workspace-body .workspace-main { padding:1.45rem var(--inset) 3rem }
+.workspace[data-role=student] { --role:"Student workspace" }
+.workspace[data-role=teacher] { --role:"Teacher workspace" }
+.workspace[data-role=admin] { --role:"Admin workspace" }
+.workspace[data-role=student] .role-dashboard { --banner:url('./assets/ridgeline-summit.jpg') }
+.workspace[data-role=teacher] .role-dashboard { --banner:url('./assets/ridgeline-trail.jpg') }
+.workspace[data-role=admin] .role-dashboard { --banner:url('./assets/ridgeline-rings.jpg') }
+.workspace .page-heading>div:first-child:not(:has(.page-eyebrow))::before { content:"——   " var(--role) }
+body .workspace .workspace-main .page-heading {
+  display:flex; align-items:start; flex-direction:column; justify-content:center; gap:1.25rem;
+  border:0; border-radius:1.35rem; padding:clamp(1.6rem,2.45vw,2.8rem) 3.5%; color:white;
+  background:linear-gradient(90deg,var(--wine) 30%,#310d1dd9 48%,#300b1b22 87%),var(--banner) right 48% / 68% auto no-repeat,var(--wine);
+}
+.workspace .page-heading>div:first-child { max-width:73% }
+body .workspace .workspace-main .page-heading h1 { font:400 clamp(2.1rem,3.55vw,4rem)/1.06 var(--ridge-editorial); letter-spacing:-.05em; color:white; margin:0 }
+body .workspace .workspace-main .page-heading p { color:#eedfe4; font-size:1rem; margin-top:.85rem }
+body .workspace .page-heading>.workspace-actions { margin:0; align-self:start; flex-wrap:wrap }
+body .workspace .page-heading .workspace-actions a { background:#300b1ba8; color:white; border:1px solid #c98a9c; border-radius:99rem }
+body .workspace .page-heading .workspace-actions a:first-child:not([href*="archive"]) { background:white; color:#181016; border-color:white }
+body .workspace .workspace-main :is(.workspace-panel,.dashboard-summary,.overview-band,.collection-card,.course-card,.catalog-filter,.collection-search,.dashboard-course-rows) {
+  background:var(--surface); border:1px solid var(--line); border-radius:1.1rem; box-shadow:none;
+}
+body .workspace .workspace-panel:not(.flush),body .workspace .dashboard-summary { padding:clamp(1rem,1.85vw,2rem) }
+body .workspace .workspace-main :is(h2,.panel-heading h2,.workspace-panel h2,.weekly-activity h2) { font:400 clamp(1.45rem,2.1vw,2.25rem)/1.1 var(--ridge-editorial); letter-spacing:-.04em }
+body .workspace .workspace-main :is(.workspace-panel h2 a,.analysis-chart figcaption a,.collection-card h2 a) { color:var(--ink) }
+body .workspace .workspace-main .trend-card { background:var(--wine); border:none }
+body .workspace .analysis-grid { gap:1.15rem }
+body .workspace .analysis-chart figcaption { font:400 1.45rem var(--ridge-editorial); letter-spacing:-.04em }
+body .workspace .dashboard-summary>img,body .workspace .overview-intro img { display:none }
+body .workspace .dashboard-metrics dd,body .overview-metrics dd { font:400 clamp(1.6rem,2.7vw,3rem)/1 var(--ridge-editorial); letter-spacing:-.045em }
+body .workspace .dashboard-metrics dt { font-size:.92rem }
+body .workspace .dashboard-metrics>div>span,.workspace .overview-icon { background:none; border:1px solid #80505e; color:var(--link); border-radius:50% }
+body .workspace .workspace-table thead th { font:400 .78rem var(--ridge-mono); text-transform:uppercase; color:var(--link); background:#35242f }
+body .workspace .workspace-table :is(td,th) { padding:.95rem; font-size:.95rem }
+body .workspace :is(.collection-grid,.certificate-collection) { grid-template-columns:minmax(0,1fr) }
+body .workspace .collection-card { padding:1.5rem; gap:1.3rem; display:grid; grid-template-columns:37% minmax(0,1fr); align-items:center }
+body .workspace .collection-cover img { height:100%; object-fit:contain; object-position:right; background:#170e17 }
+body .workspace .collection-cover { border-radius:.7rem; overflow:hidden }
+body .workspace .collection-card-body { padding:0 }
+body .workspace .collection-search { padding:1.2rem }
+body .workspace .dashboard-panel-icon { display:none }
+/* Section layout and responsive controls */
+body .workspace-sidebar::after {
+  background:repeating-radial-gradient(ellipse at 25% 0,transparent 0 6px,#ff668b 7px,transparent 8px);
+  height:17rem; transform:none; mask-image:linear-gradient(transparent,#000 75%); opacity:.45;
+}
+body .workspace-sidebar .workspace-nav-item { padding-block:.5rem; min-height:clamp(2.75rem,5.45vh,3.1rem) }
+body .workspace .workspace-topbar .workspace-search input[type=search] { padding:.4rem; min-height:0 }
+body .identity-header .workspace-actions a.button-outline { display:inline-flex; align-items:center; justify-content:center; min-height:2.75rem; line-height:1 }
+body .identity-page .form-links { display:flex; flex-flow:row wrap; justify-content:space-between; gap:.5rem }
+body .identity-card .form-links a { background:none; padding:0; color:var(--link) }
+body .identity-aside { background-position:22% bottom }
+body .public-courses .course-grid { grid-template-columns:repeat(3,minmax(0,1fr)) }
+body .workspace .overview-band .overview-intro { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden }
+body .workspace .workspace-main .overview-band { display:block; color:var(--ink); padding:1.3rem }
+body .workspace .overview-band .overview-metrics { width:100%; margin:0; gap:0 }
+body .workspace .overview-band .overview-metrics>div { background:none; border:none; border-radius:0; color:var(--ink); padding:.75rem }
+body .workspace .overview-band .overview-metrics>div+div { border-left:1px solid var(--line) }
+body .workspace .overview-band .overview-metrics :is(a,dt) { color:var(--muted) }
+body .workspace .collection-toolbar { display:grid; gap:1.4rem; margin-block:1.5rem }
+body .workspace .collection-toolbar .segmented-control { border-bottom:1px solid var(--line); gap:1.1rem; background:none }
+body .collection-toolbar .segmented-control button { background:none; border:0; border-radius:0; font-size:.95rem; padding:.8rem 0; color:var(--muted) }
+body .collection-toolbar .segmented-control button[aria-pressed=true] { color:var(--link); box-shadow:inset 0 -3px currentColor }
+body .workspace .collection-card .collection-cover { aspect-ratio:1.95; height:auto; width:100% }
+body .workspace .collection-card .collection-cover img { height:100%; aspect-ratio:auto; width:100%; object-fit:contain }
+body .workspace .workspace-main .course-editor { background:none; border:0; padding:0; max-width:none }
+.course-editor form>fieldset>section,.course-editor form>fieldset>fieldset {
+  background:var(--surface); border:1px solid var(--line); border-radius:1rem; padding:clamp(1.2rem,2vw,2rem); margin:0 0 1.3rem;
+}
+.course-editor form>fieldset>section { display:grid; gap:1rem }
+.course-editor form>fieldset>fieldset legend { float:left; width:100%; margin-bottom:1rem; font:400 1.85rem var(--ridge-editorial); letter-spacing:-.04em }
+.course-editor #certificate-eligibility .course-form-grid { padding-block:1rem; border-top:1px solid var(--line); align-items:center }
+body .workspace :is(.course-editor,.edit-panel) :is(select,input:not([type=checkbox])) { min-height:3rem }
+body .workspace .course-form-grid { gap:1rem }
+body .workspace .workspace-main .dashboard-grid { gap:1.4rem }
+body .workspace .dashboard-slide { border-radius:1rem; background:linear-gradient(90deg,#310d1d 42%,transparent),var(--banner) right center/62% auto no-repeat; color:var(--ink) }
+body .workspace .dashboard-slide h3 { font-size:clamp(1.5rem,2vw,2.5rem) }
+body .workspace .dashboard-slide :is(h3 a,p) { color:var(--ink) }
+
+/* Public story */
+body .landing { background:#19161b; overflow:clip }
+body .landing-hero { min-height:clamp(38rem,56.25vw,66rem) }
+body .landing-hero .landing-hero-content { padding-top:clamp(8rem,10.8vw,13rem) }
+body .landing .landing-hero h1 { max-width:none; margin:1.1rem auto; font-size:clamp(3.4rem,7.15vw,8rem); letter-spacing:-.045em; word-spacing:normal; font-optical-sizing:none }
+body .landing-hero .landing-hero-description { font-size:clamp(1rem,1.5vw,1.6rem); margin-bottom:1.8rem }
+body .landing-hero .landing-button { min-height:3.8rem; padding-inline:1.75rem; gap:2.2rem; font-size:1.1rem }
+body .ridgeline-hero-strip .landing-shell { min-height:clamp(4rem,7.4vw,8rem); width:90% }
+body .ridgeline-hero-strip :is(p,a) { font-size:clamp(.88rem,1.3vw,1.4rem); gap:1rem }
+body .landing-header input[type=search]::placeholder { color:#584950 }
+body .landing-header { width:min(92%,85rem); min-height:3.3rem; padding-block:.22rem; gap:clamp(.7rem,1.65vw,1.45rem) }
+body .landing-header .landing-brand img { width:clamp(6rem,9vw,8.5rem) }
+body .landing-header .landing-button { min-height:2.35rem; padding:.5rem 1.1rem }
+body .landing-header .landing-search button { min-height:2.15rem }
+body .landing-header nav { margin-left:0; gap:clamp(.8rem,1.6vw,1.6rem) }
+body .landing-header nav a { font-size:1rem }
+body .landing-paths { background:none; isolation:isolate; position:relative }
+.landing-paths::before {
+  content:""; position:absolute; inset:35% 0 0; transform:skewY(-10deg); z-index:-1;
+  background:repeating-radial-gradient(ellipse 90% 160% at 60% 220%,transparent 0 13px,#583442 14px,transparent 15px);
+  opacity:.52; mask-image:linear-gradient(90deg,transparent,black 50%,transparent)
+}
+body .landing :is(.landing-section-heading h2,.tour h2,.landing-faq h2) { font-size:clamp(2.7rem,5vw,5rem) }
+body .landing-partner { background:var(--surface); box-shadow:0 0 0 100vmax var(--surface); clip-path:inset(0 -100vmax); padding-block:3rem }
+body .landing-partner-lockup .landing-partner-brand:first-child { background:none }
+body .landing-partner-lockup img { max-height:5rem; object-fit:contain }
+body .public-courses .course-card { position:relative; counter-increment:course }
+.course-grid { counter-reset:course }
+.public-courses .course-card::before {
+  content:counter(course,decimal-leading-zero); position:absolute; top:1.2rem; left:1.2rem; border-radius:99rem;
+  background:var(--ink); color:#171116; padding:.7rem 1rem; z-index:1; pointer-events:none; font:400 .88rem var(--ridge-mono)
+}
+body .landing-questions summary { justify-content:flex-start; gap:2rem; padding-block:1.35rem }
+body .landing-questions summary span { color:var(--link); font:400 .85rem var(--ridge-mono) }
+body .landing-questions summary svg { margin-left:auto }
+body .landing-questions details p { padding-left:3rem }
+body .ridgeline-final { background:#0e0b10 }
+body .ridgeline-learning { background:#141116 }
+@media(max-width:1100px) {
+  body .landing-header nav { gap:1rem; margin-left:0 }
+  body .landing-header nav a { font-size:.84rem }
+  body .workspace-sidebar .workspace-nav-item { gap:.55rem; font-size:.88rem }
+  body .public-courses .course-grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  body .workspace .collection-card { grid-template-columns:minmax(0,1fr) }
+}
+@media(max-width:760px) {
+  body :is(.identity-header,.landing-header) { gap:.65rem; padding:.55rem .9rem; min-height:3.5rem }
+  body .identity-header .workspace-actions { justify-content:end }
+  body .identity-header img,body .landing-header .landing-brand img { width:6rem }
+  body :is(.identity-header .button-outline,.landing-header .landing-button) { font-size:.8rem; padding:.65rem .9rem }
+  body .landing-header nav { gap:.35rem; justify-content:space-between }
+  body .landing-header nav a { font-size:.73rem }
+  body .landing-header .landing-button { margin-left:auto }
+  body .landing-hero .landing-hero-content { padding-top:12rem }
+  body .landing .landing-hero h1 { font-size:clamp(2.7rem,11vw,4.5rem) }
+  body .landing-hero { min-height:44rem }
+  body .ridgeline-hero-image { object-position:23% bottom; height:68%; top:auto; mask-image:linear-gradient(transparent,black 35%) }
+  body .landing-hero::after { background:linear-gradient(#300b1b 12%,#300b1b77 52%,transparent 74%) }
+  body .ridgeline-hero-strip .landing-shell { width:94% }
+  body .ridgeline-hero-strip :is(p,a) { gap:.25rem; font-size:.76rem }
+  body .landing .landing-hero-description { max-width:28ch }
+  body .landing .landing-header { border-radius:1.6rem }
+  .catalog-hero,.catalog-description,body .public-courses .course-grid { grid-template-columns:minmax(0,1fr) }
+  body .workspace .workspace-main .page-heading { background-size:cover,cover,auto; background-position:center; background-blend-mode:normal,multiply,normal }
+  .workspace .page-heading>div:first-child { max-width:100% }
+  body .workspace .workspace-main .page-heading h1 { font-size:1.9rem }
+  body .workspace .workspace-main .overview-band { padding:.5rem }
+  body .workspace .overview-band .overview-metrics { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  body .workspace .collection-card { padding:1rem }
+  body .workspace-body .workspace-topbar { margin-top:1rem; padding:0 .6rem; min-height:3.35rem }
+}
+@media(max-width:660px) {
+  body .workspace-sidebar .workspace-brand { margin:.2rem 0; width:7rem }
+  body .workspace-sidebar .workspace-name { display:none }
+  body .workspace-sidebar .workspace-nav-item { min-height:2.75rem; margin:0 }
+  body .workspace-sidebar nav { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
+  body .workspace-sidebar .workspace-nav-item[aria-current]::after { content:none }
+  body .workspace-sidebar { overflow:visible }
+  .workspace-sidebar .nav-trigger { position:absolute; top:.5rem; right:1rem; display:block; border-radius:2rem; background:#a80030 }
+  .workspace-sidebar .nav-trigger[aria-expanded=false]+nav { display:none }
+}
+@media(min-width:661px) { .workspace-sidebar .nav-trigger { display:none } }
+
+/* Native transitions are scoped to route commits. */
+html::before,html.sweep::after { content:""; position:fixed; inset:0; z-index:10000; pointer-events:none }
+html::before { height:3px; background:#cf0a39; transform-origin:left; transform:scaleX(var(--read,0)) }
+@keyframes rise { from { opacity:0; translate:0 20px } }
+@keyframes settle { from { opacity:0; translate:0 -12px } }
+@keyframes exit { to { opacity:0; transform:translateY(-12px) } }
+@keyframes sweep { 0% { transform:translateY(102%) } 46% { transform:translateY(0) } 100% { transform:translateY(-102%) } }
+@keyframes grow { from { clip-path:inset(0 100% 0 0) } }
+@media(prefers-reduced-motion:no-preference) {
+
+  ::view-transition { pointer-events:none }
+  ::view-transition-old(root) { animation:exit .21s both }
+  ::view-transition-new(root) { animation:rise .44s .38s var(--ease) both }
+  ::view-transition-group(*) { animation-duration:.92s }
+  html.sweep:not(:active-view-transition)::after,html.sweep::view-transition-group(ridge-wipe) {
+    width:100vw; height:128vh; z-index:9999; inset:-14% 0; background:linear-gradient(140deg,#310618,#ae002d); clip-path:polygon(0 10%,32% 6%,44% 8%,69% 0,100% 10%,100% 100%,0 100%);
+    animation:sweep .92s cubic-bezier(.65,0,.28,1) both;
+  }
+  html.sweep.reverse::after,html.sweep.reverse::view-transition-group(ridge-wipe) { animation-direction:reverse }
+  #ridge-wipe { position:fixed; pointer-events:none; inset:0; view-transition-name:ridge-wipe }
+  ::view-transition-image-pair(ridge-wipe) { visibility:hidden }
+  .workspace-sidebar { view-transition-name:rail }
+  .workspace-topbar { view-transition-name:toolbar }
+  .landing-header { animation:settle .58s var(--ease) both }
+  .landing-hero-content>*,.identity-aside,.identity-card h1,.page-heading.entered h1,.catalog-hero h1,.entered:is(.workspace-panel,.dashboard-summary,.course-card,.landing-questions details),.workspace-menu[open] .workspace-menu-items,dialog[open],.empty-panel,[role=status]:not(:empty) {
+    animation:rise .66s var(--ease) backwards;
+  }
+  .landing-hero-content>:nth-child(2),:is(.course-card,.analysis-chart).entered:nth-child(2) { animation-delay:.07s }
+  .landing-hero-content>:nth-child(3),:is(.course-card,.analysis-chart).entered:nth-child(3) { animation-delay:.14s }
+  .landing-hero-content>:nth-child(4),.analysis-chart.entered:nth-child(n+4) { animation-delay:.22s }
+  .ridgeline-hero-image { transform-origin:bottom center; transform:translateY(var(--depth,0px)) scale(1.045) }
+  .workspace-sidebar .workspace-nav-item { transition:background-color .28s }
+  .workspace-panel:has(canvas.certificate-signature-pad),.workspace-panel:has(video) { animation:none!important }
+  .workspace-main .in-focus { border-top-color:#bb4764!important }
+  :is(.workspace-panel,.course-card,fieldset) { transition:border-color .4s,filter .48s }
+  .entered :is(.analysis-ring,.trend-card canvas,.weekly-activity-bars) { animation:grow .85s var(--ease) }
+  :is(a,button) svg { transition:translate .28s var(--ease) }
+  :is(a,button):hover svg.lucide-arrow-right { translate:4px 0 }
+  button:active:not(:disabled) { scale:.98; transition:scale .12s }
+  .landing-questions details { interpolate-size:allow-keywords }
+  .landing-questions details::details-content { block-size:0; overflow:hidden; transition:block-size .31s,content-visibility .31s allow-discrete }
+  .landing-questions details[open]::details-content { block-size:auto }
+}
+@media(prefers-reduced-motion:reduce) {
+  *,*::before,*::after { animation:none!important; transition:none!important; scroll-behavior:auto!important }
+}
+
+@media(min-width:961px) {
+  body .workspace .collection-toolbar { grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:1rem }
+  body .collection-toolbar>.segmented-control { grid-column:1/-1 }
+}
+body .workspace .dashboard-hero { background:linear-gradient(90deg,var(--wine) 37%,transparent),url('./assets/ridgeline-fibre.jpg') right center / 65% auto no-repeat,var(--wine); padding:2rem; border-radius:1.2rem }
+body .workspace .dashboard-hero img { opacity:0 }
+body .workspace .dashboard-hero img[data-custom] { opacity:1; filter:none }
+body .workspace .workspace-main .dashboard-hero h2 { font-size:clamp(1.8rem,2.65vw,3.2rem) }
+body .workspace .dashboard-hero .workspace-button { background:white; color:#191018 }
+body .identity-header .workspace-actions>a:not(.button-outline) { background:#fff }
+body .identity-card button[type=submit] { text-align:center; justify-content:center }
+body .landing-header nav a:hover { color:#97052c }
+
+body .workspace .analysis-grid .analysis-chart figcaption { font:400 clamp(1.25rem,1.7vw,1.75rem)/1.1 var(--ridge-editorial); letter-spacing:-.045em }
+body .workspace .analysis-grid figcaption a { font-weight:400 }
+body .workspace .analysis-grid .analysis-note { position:static; opacity:1; visibility:visible; clip-path:none; height:auto; width:auto }
+body .workspace .analysis-grid .analysis-chart { min-height:13rem }
+body .workspace .analysis-grid .trend-card { grid-column:1/-1; grid-row:auto; display:block }
+body .workspace .analysis-grid .trend-card canvas { height:clamp(9rem,13vw,14rem) }
+body .workspace .analysis-grid-with-trend>.analysis-chart { grid-column:auto }
+body .workspace .course-task-grid { background:var(--surface); border:1px solid var(--line); padding:1.1rem; border-radius:1.1rem }
+body .workspace .workspace-main .course-task-grid a.course-task { color:var(--ink); align-items:center; padding:.8rem; border:none; font-size:.94rem }
+body .workspace .workspace-main .course-task-grid a.course-task:hover { background:var(--selection) }
+.course-task span { margin-left:auto; color:var(--link) }
+body .workspace .workspace-main .profile-panel { max-width:none; background:none; border:0; padding:0 }
+.profile-panel>form,.workspace .profile-photo-panel { padding:1.7rem; background:var(--surface); border:1px solid var(--line); border-radius:1rem }
+.workspace .profile-photo-panel::after { content:var(--role); margin-top:1.5rem; padding:8rem 1.1rem 1.5rem; width:100%; box-sizing:border-box; text-align:left; border-radius:1rem; font:400 1.7rem var(--ridge-editorial); background:linear-gradient(transparent,#170916b3),url('./assets/ridgeline-trail.jpg') center/cover }
+@media(min-width:1000px) {
+  body .workspace .role-dashboard .analysis-grid { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  body .workspace .course-task-grid { grid-template-columns:repeat(4,minmax(0,1fr)) }
+  .workspace .profile-panel { grid-template-columns:1.4fr 1fr }
+  .workspace .profile-photo-panel { grid-column:2; grid-row:1 }
+}
+@media(max-width:660px) {
+  body .workspace .role-dashboard .analysis-grid { grid-template-columns:minmax(0,1fr) }
+  .workspace .profile-photo-panel::after { display:none }
+}
+
+.workspace[data-art=path] { --banner:url('./assets/ridgeline-path.jpg') }
+.workspace[data-art=live] { --banner:url('./assets/ridgeline-live.jpg') }
+.workspace[data-art=rings] { --banner:url('./assets/ridgeline-rings.jpg') }
+body .identity-page { --access:url('./assets/ridgeline-access.jpg') }
+body .identity-page[data-access="/login"] { --access:url('./assets/ridgeline-login.jpg') }
+body .identity-page[data-access="/register"] { --access:url('./assets/ridgeline-signup.jpg') }
+body .identity-page .identity-aside { background:linear-gradient(#29021920,transparent 65%,#16061390),var(--access) center / cover; min-height:0; aspect-ratio:1.03; width:100% }
+body .identity-page[data-access="/login"] .identity-aside { aspect-ratio:.894 }
+body .identity-page[data-access="/register"] .identity-aside { aspect-ratio:.794 }
+body .identity-page:not(.centered) { align-items:center }
+body .identity-page.centered:has(.site-info) { width:min(92%,85rem); max-width:none; padding:0 }
+body .identity-card:has(.site-info) { display:grid; grid-template-columns:1fr 1.2fr; gap:5%; max-width:none; align-items:center }
+.identity-card:has(.site-info) .access-title,.security-art {
+  background:linear-gradient(transparent 30%,#0e091084),url('./assets/ridgeline-path.jpg') center/cover;
+  display:flex; flex-direction:column; justify-content:end; padding:2.5rem; border-radius:1.2rem;
+}
+.identity-card:has(.site-info) .access-title { aspect-ratio:1; width:100% }
+.identity-card .site-info { counter-reset:legal }
+.identity-card .site-info section::before { counter-increment:legal; content:counter(legal,decimal-leading-zero) / ""; color:var(--link); font:.85rem var(--ridge-mono) }
+.identity-card .site-info h2 { font-size:1.8rem }
+.manage-user,.security-layout { display:grid; gap:1.3rem; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); margin-bottom:1.3rem }
+.workspace :is(.manage-user,.security-layout) .workspace-panel { margin:0; max-width:none }
+.manage-user>section:first-child { grid-row:span 2 }
+.security-art { font:400 2.1rem var(--ridge-editorial); min-height:16rem }
+.enrollment-review img { width:100%; max-height:18rem; object-fit:contain; background:#180d18; border-radius:1rem }
+@media(min-width:1050px) {
+  body .workspace .workspace-main:not(:has(.role-dashboard))>.course-grid:not(.collection-grid) { display:grid; grid-template-columns:minmax(0,1fr) }
+  body .workspace .workspace-main:not(:has(.role-dashboard))>.course-grid:not(.collection-grid) .course-card { display:grid; grid-template-columns:37% minmax(0,1fr); align-items:center; padding:1.5rem }
+  body .workspace .workspace-main>.course-grid:not(.collection-grid) .course-card>img { width:100%; aspect-ratio:1.95; height:auto; object-fit:contain; object-position:right; background:#190d18; border-radius:.75rem }
+  body .workspace .workspace-main>.course-grid:not(.collection-grid) .course-card h3 { font-size:2.2rem }
+}
+@media(max-width:920px) {
+  body .identity-card:has(.site-info),.manage-user,.security-layout { grid-template-columns:minmax(0,1fr); gap:1.3rem }
+  .identity-card:has(.site-info) .access-title { aspect-ratio:auto; min-height:16rem }
+}
+
+@media(min-width:761px) and (max-width:1000px) {
+  body .landing-header { gap:.75rem }
+}
+@media(max-width:760px) {
+  body .landing-header { top:.6rem }
+  body .landing .landing-hero-description { margin-bottom:1.3rem }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .workspace-nav-item[aria-current] .lucide,.landing-button .lucide { stroke-dasharray:90; animation:draw-icon .6s var(--ease) }
+  .workspace :is(.form-status:not(:empty),.workspace-menu[open] .workspace-menu-items,.notification-menu,.notification-dot,.workspace-pill.positive) { animation:settle .28s var(--ease) }
+  .landing-questions details.entered summary svg { animation:rise .52s var(--ease) }
+  .workspace .segmented-control button { transition:box-shadow .28s,color .28s,background-color .28s }
+  .workspace .progress-bar>span { animation:grow .72s var(--ease) }
+  .workspace .page-heading .workspace-actions a:active { scale:.98 }
+  .workspace .course-card:hover { translate:none }
+}
+@keyframes draw-icon { from { stroke-dashoffset:90 } }
+
+@media(prefers-reduced-motion:no-preference) {
+  .catalog-hero img { animation:cover-in .52s var(--ease) backwards }
+}
+@keyframes cover-in { from { transform:scale(.94); opacity:.55 } }
+
+.access-title,.workspace .workspace-nav-item,.workspace .workspace-actions>a,.identity-header a,.identity-page .form-links a { box-sizing:border-box }
+@media(min-width:721px) and (max-width:1080px) {
+  body .identity-page:not(.centered) { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:4% }
+  body .identity-page .identity-aside { min-height:32rem; padding:1.5rem }
+  body .identity-page .identity-aside .aside-title { font-size:clamp(2rem,4.1vw,2.9rem) }
+  body .identity-page .identity-aside .aside-copy { font-size:.95rem }
+}
+@media(max-width:520px) {
+  body .identity-card:has(.site-info) .access-title { padding:1.5rem }
+  body .identity-header .workspace-actions { gap:.7rem; font-size:.85rem }
+  body .identity-header .button-outline { padding-inline:.8rem }
+  body .identity-header { flex-wrap:nowrap }
+  body .identity-header img { width:5.6rem }
+}

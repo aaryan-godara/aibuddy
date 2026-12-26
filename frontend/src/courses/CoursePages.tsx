@@ -17,7 +17,6 @@ import { AdminReports, CourseAnalytics, CoursePeople, CoursePerson } from './Ana
 import { AccountStatusFilter, ManageAccount, TeacherAssignments, accountStatus } from './AdminAccounts';
 import { TeacherSupport } from './TeacherSupport';
 import { LandingPage } from './LandingPage';
-import { ThemeToggle } from '../ThemeToggle';
 import { StudentCollection } from './StudentCollections';
 
 function listFilters() {
@@ -69,7 +68,7 @@ function List({ endpoint, path, title, profile, pickCourse, pickCertificate }: {
   const signatureScope = pickCertificate && (role === 'ADMIN' || role === 'TEACHER')
     ? role === 'ADMIN' ? 'admin' : 'teacher' : undefined;
   return <>
-    <PageHeading title={title} description={pickCertificate ? 'Choose a course to review eligibility or view issued certificates.'
+    <PageHeading title={title} eyebrow={path === '/courses' ? 'Course library' : undefined} description={pickCertificate ? 'Choose a course to review eligibility or view issued certificates.'
       : pickCourse ? 'Choose a course to manage teacher assignments.' : undefined}>
       {path === '/admin/courses' && <a className="workspace-button" href="/admin/courses/new">Create course</a>}
       {path === '/student/courses' && <a className="button-outline" href="/student/explore">Browse courses</a>}
@@ -135,7 +134,7 @@ export function PublicCourses({ path }: { path: string }) {
       <a href="/"><img src={logo} alt="AI Buddy" /></a>
       <nav className="workspace-actions" aria-label="Public navigation">
         <a href="/courses">Courses</a>
-        <a className="button-outline" href="/login">Sign in</a><ThemeToggle />
+        <a className="button-outline" href="/login">Sign in</a>
       </nav>
     </header>
     <main className="workspace-main workspace-inner-page">
@@ -267,7 +266,22 @@ export function CourseRoute({ path, profile }: { path: string; profile: Profile 
 }
 
 function Detail({ course, role }: { course: Course; role?: Role }) {
-  const displayEnrollment = !role;
+  if (!role) return <>
+    <section className="catalog-hero">
+      <div>
+        <p className="page-eyebrow">{course.code}  /  {course.category}</p>
+        <h1>{course.title}</h1>
+        <p>{courseCategory(course)}  /  {course.enrolled ? 'Enrolled' : course.enrollmentOpen ? 'Free enrollment' : 'Enrollment closed'}</p>
+        <div className="workspace-actions">
+          {course.enrolled ? <a className="workspace-button" href={courseHref(course, 'STUDENT')}>Open course</a>
+            : course.enrollmentOpen && <a className="workspace-button" href={'/student/courses/' + course.id + '/enroll'}>Enroll now</a>}
+          {course.hasCurriculum && <a className="button-outline" href={'/api/v1/courses/' + course.id + '/curriculum'}>Download curriculum (PDF)</a>}
+        </div>
+      </div>
+      <Cover course={course} />
+    </section>
+    <section className="catalog-description"><h2>Course overview</h2><p className="course-description">{course.description}</p></section>
+  </>;
   return <>
     <PageHeading title={course.title} description={`${course.code} · ${courseCategory(course)}`}>
       {role === 'ADMIN' && course.status !== 'ARCHIVED' && <>
@@ -281,8 +295,6 @@ function Detail({ course, role }: { course: Course; role?: Role }) {
         href={`/${role.toLowerCase()}/courses/${course.id}/certificates`}>Certificates</a>}
       {course.hasCurriculum && <a className="button-outline"
         href={`/api/v1${role ? `/${role.toLowerCase()}` : ''}/courses/${course.id}/curriculum`}>Download curriculum (PDF)</a>}
-      {!role && course.enrolled && <a className="workspace-button" href={courseHref(course, 'STUDENT')}>Open course</a>}
-      {!role && !course.enrolled && course.enrollmentOpen && <a className="workspace-button" href={`/student/courses/${course.id}/enroll`}>Enroll now</a>}
     </PageHeading>
     {role && <CourseTasks course={course} role={role} />}
     {(role === 'STUDENT' || role === 'TEACHER') && <nav className="workspace-actions" aria-label="Course community">
@@ -315,11 +327,8 @@ function Detail({ course, role }: { course: Course; role?: Role }) {
       </section>
       <section className="workspace-panel detail-sidebar">
         <Cover course={course} role={role} />
-        {displayEnrollment
-          ? <Pill tone={course.enrolled ? 'positive' : ''}>{course.enrolled ? 'Enrolled'
-            : course.enrollmentOpen ? 'Free enrollment' : 'Enrollment closed'}</Pill>
-          : <><Pill>{humanStatus(course.status)}</Pill><p>{course.enrolledCount ?? 0} enrolled students</p>
-            <p>{course.enrollmentOpen ? 'Free enrollment open' : 'Enrollment closed'}</p></>}
+        <Pill>{humanStatus(course.status)}</Pill><p>{course.enrolledCount ?? 0} enrolled students</p>
+            <p>{course.enrollmentOpen ? 'Free enrollment open' : 'Enrollment closed'}</p>
       </section>
     </div>}
   </>;
@@ -345,7 +354,8 @@ function EnrollmentConfirm({ course }: { course: Course }) {
   const target = courseHref(course, 'STUDENT');
   return <>
     <PageHeading title="Enroll in course" description={`${course.code} · ${course.title}`} />
-    <section className="workspace-panel edit-panel">
+    <section className="workspace-panel edit-panel enrollment-review">
+      <Cover course={course} />
       {course.enrolled ? <><p>You are already enrolled.</p><a href={target}>Open course</a></>
         : !course.enrollmentOpen ? <p>Enrollment is closed for this course.</p>
           : <AuthForm label="Confirm enrollment" onSubmit={async () => {
@@ -362,7 +372,7 @@ function CourseForm({ course }: { course?: Course }) {
   if (course?.status === 'ARCHIVED') return <PageHeading title="Archived courses cannot be edited" />;
   return <>
     <PageHeading title={course ? 'Edit course' : 'Create course'} description={course?.title} />
-    <section className="workspace-panel edit-panel">
+    <section className="workspace-panel edit-panel course-editor">
       <AuthForm label={course ? 'Save changes' : 'Create course'} onSubmit={async (fields) => {
         const input = { code: fields.get('code'), title: fields.get('title'), description: fields.get('description'),
           category: fields.get('category'), cover: fields.get('cover'), status: fields.get('status'),
@@ -391,6 +401,7 @@ function CourseForm({ course }: { course?: Course }) {
         }
         location.assign(courseHref(saved, 'ADMIN'));
       }}>
+        <section><h2>Course details</h2>
         <div className="course-form-grid">
           <label>Course code<input name="code" defaultValue={course?.code} pattern={'[A-Za-z0-9][A-Za-z0-9_\\-]{1,23}'}
             minLength={2} maxLength={24} required /></label>
@@ -405,6 +416,8 @@ function CourseForm({ course }: { course?: Course }) {
             <option value="PUBLISHED">Published</option>
           </select></label>
         </div>
+        </section>
+        <section><h2>Course materials</h2>
         <label>Upload thumbnail (JPEG or PNG, up to 2 MB)<input name="thumbnail" type="file" accept="image/jpeg,image/png" /></label>
         {course?.customThumbnail && <label className="checkbox"><input type="checkbox" name="removeThumbnail" />
           Remove current thumbnail and use the cover illustration</label>}
@@ -415,6 +428,7 @@ function CourseForm({ course }: { course?: Course }) {
         <label>Description<textarea name="description" defaultValue={course?.description} rows={5} maxLength={4000} required /></label>
         <label className="checkbox"><input type="checkbox" name="enrollmentOpen" defaultChecked={course?.enrollmentOpen ?? true} />
           Allow free enrollment when published</label>
+        </section>
         <fieldset id="certificate-eligibility">
           <legend>Certificate eligibility</legend>
           {course && !course.certificateCriteria && <label className="checkbox">

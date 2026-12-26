@@ -1,41 +1,64 @@
-import { useState } from 'react';
-import { ArrowDown, ArrowRight, BookOpen, CalendarCheck, CircleHelp, Clapperboard, GraduationCap, MessageCircle, Plus } from 'lucide-react';
-import aiBuddy from '../assets/ai-buddy-logo-transparent.png';
-import iic from '../assets/iic-logo-reference.jpg';
-import iit from '../assets/iitkgp-crest.png';
-import heroArt from '../assets/ridgeline-hero.jpg';
+import fibre from '../assets/ridgeline-fibre.jpg';
+import rings from '../assets/ridgeline-rings.jpg';
+import { useEffect, useState } from 'react';
+import { useScrollSteps } from './useScrollSteps';
+import { ArrowDown, ArrowRight, BookOpen, Video, Sparkles, MessagesSquare, Clapperboard, GraduationCap, Plus } from 'lucide-react';
+import heroArt from '../assets/ridgeline-summit.jpg';
 import studyArt from '../assets/ridgeline-study.jpg';
 import trailArt from '../assets/ridgeline-trail.jpg';
-import { brandTaglineFinish, brandTaglineLead } from '../branding';
 
 export function ImpactHero() {
   return <section className="landing-hero" aria-labelledby="landing-title">
     <img className="ridgeline-hero-image" src={heroArt} alt="" fetchPriority="high" width="1688" height="768" />
     <div className="landing-shell landing-hero-content">
       <p className="landing-kicker">AI &amp; coding / School and college</p>
-      <h1 id="landing-title">{brandTaglineLead}{' '}<span>{brandTaglineFinish}</span></h1>
+      <h1 id="landing-title">Find your path in AI.</h1>
       <p className="landing-hero-description">Learn live, return to recordings and track your progress as you go.</p>
       <a className="landing-button" href="/courses">Explore courses <ArrowRight size={19} aria-hidden="true" /></a>
     </div>
     <div className="ridgeline-hero-strip"><div className="landing-shell">
-      <p><GraduationCap size={21} aria-hidden="true" /> <strong>Four learning levels</strong><span>Ages 6 to 18+</span></p>
+      <p><GraduationCap size={21} aria-hidden="true" /> <strong>Four learning levels</strong><span>Ages 6+</span></p>
       <a href="#learning-paths">Find your level <ArrowDown size={20} aria-hidden="true" /></a>
     </div></div>
   </section>;
 }
 
-export function Collaboration() {
-  return <section className="landing-shell landing-partner" id="collaboration" aria-labelledby="landing-partner-title" data-reveal>
-    <div>
-      <p className="landing-kicker">Featured collaboration</p>
-      <h2 id="landing-partner-title">AI Buddy × IIC, IIT Kharagpur</h2>
-      <p>In collaboration with the Innovation &amp; Incubation Cell, IIT Kharagpur.</p>
-    </div>
-    <div className="landing-partner-lockup">
-      <span className="landing-partner-brand"><img src={aiBuddy} alt="" width="150" height="50" /></span>
-      <span className="landing-partner-connection" aria-hidden="true"><Plus size={19} /></span>
-      <span className="landing-partner-brand landing-partner-iic"><img src={iic} alt="Innovation and Incubation Cell" width="72" height="72" /></span>
-      <span className="landing-partner-crest"><img src={iit} alt="IIT Kharagpur crest" width="43" height="48" /></span>
+const tour = [
+  [Video, 'Live classes', 'Join a scheduled class.', 'Open Live lectures in your course to see the time and join when the session opens.', studyArt],
+  [Clapperboard, 'Class recording', 'Replay a published recording.', 'Return to Live lecture videos and revisit a lesson after your teacher publishes it.', heroArt],
+  [Sparkles, 'AI study assistant', 'Ask AI Buddy.', 'Ask a general question or choose a course to get help with its lessons.', rings],
+  [MessagesSquare, 'Course community', 'Start a conversation.', 'Use Discussions for questions the class can learn from, or Messages for private help from a teacher.', fibre],
+  [BookOpen, 'Progress', 'Review your progress.', 'Check attendance, see released assessment results and download certificates when issued.', trailArt],
+] as const;
+
+function FeatureTour() {
+  const { selected, panel } = useScrollSteps(tour.length);
+
+  return <section className="ridgeline-learning" id="how-it-works" aria-labelledby="landing-progress-title">
+    <div className="landing-shell tour">
+      <div className="tour-track">
+        <div className="tour-panel" ref={panel}>
+          <p className="landing-kicker">Student workspace</p>
+          <h2 id="landing-progress-title">Join live or <em>catch up later.</em></h2>
+          <div className="tour-slides" aria-live="polite">
+            {tour.map(([Icon, name, title, text, art], index) => <div className="tour-selection"
+              key={name} aria-hidden={selected !== index}>
+              <div className="tour-stage" aria-hidden="true">
+                <img src={art} alt="" fetchPriority="low" />
+                <strong><Icon /><span><small>0{index + 1} / 0{tour.length}</small>{name}</span></strong>
+                <div className="tour-indicators">
+                  {tour.map(([, label], step) => <span key={label} data-active={step === index} />)}
+                </div>
+              </div>
+              <article>
+                <span className="page-eyebrow">0{index + 1} / {name}</span>
+                <h3><Icon aria-hidden="true" /> {title}</h3>
+                <p>{text}</p>
+              </article>
+            </div>)}
+          </div>
+        </div>
+      </div>
     </div>
   </section>;
 }
@@ -46,58 +69,94 @@ const metrics = [
   { label: 'Quizzes', values: [35, 55, 50, 70, 85], description: 'Example weekly quiz scores' },
 ];
 
-export function LearningProgress() {
-  const [selected, setSelected] = useState(0);
-  const metric = metrics[selected];
-  const points = metric.values.map((value, index) => [32 + index * 134, 174 - value * 1.4] as const);
-  const line = points.map(point => point.join(',')).join(' ');
-  return <>
-  <section className="ridgeline-learning" id="how-it-works" aria-labelledby="landing-progress-title" data-reveal>
-  <div className="landing-shell landing-progress">
-    <img className="ridgeline-study" src={studyArt} alt="" loading="lazy" width="620" height="362" />
-    <div>
-      <p className="landing-kicker">Student workspace</p>
-      <h2 id="landing-progress-title">Join live or catch up later.</h2>
-      <p className="landing-lede">Your dashboard brings lessons, attendance, and assessment results together, so you can decide what to revisit next.</p>
-      <ul className="landing-feature-list">
-        <li><Clapperboard aria-hidden="true" /><div><strong>Learn live or on your schedule</strong><p>Join scheduled sessions and revisit recordings after they’re published.</p></div></li>
-        <li><CalendarCheck aria-hidden="true" /><div><strong>See attendance and progress</strong><p>Check completed lessons and attendance as your course moves forward.</p></div></li>
-        <li><BookOpen aria-hidden="true" /><div><strong>Put your knowledge to the test</strong><p>Take quizzes and review results after your teacher releases them.</p></div></li>
-      </ul>
+function WeeklyPlot({ metric, visible }: { metric: typeof metrics[number]; visible: boolean }) {
+  const [position, setPosition] = useState(0);
+  const last = metric.values.length - 1;
+
+  useEffect(() => {
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    let frame = 0;
+    function start() {
+      cancelAnimationFrame(frame);
+      if (reduced.matches) {
+        setPosition(last);
+        return;
+      }
+      if (!visible) return;
+      const startTime = performance.now();
+      function tick(now: number) {
+        const week = Math.min(last, Math.max(0, (now - startTime - 120) / 320));
+        setPosition(week);
+        if (week < last) frame = requestAnimationFrame(tick);
+      }
+      frame = requestAnimationFrame(tick);
+    }
+    start();
+    reduced.addEventListener('change', start);
+    return () => {
+      cancelAnimationFrame(frame);
+      reduced.removeEventListener('change', start);
+    };
+  }, [last, visible]);
+
+  const week = Math.floor(position);
+  const from = metric.values[week];
+  const to = metric.values[week + 1] ?? from;
+  const value = from + (to - from) * (position - week);
+  const point = (index: number, percent: number) => [32 + index * 134, 174 - percent * 1.4];
+  const points = metric.values.slice(0, week + 1).map((percent, index) => point(index, percent));
+  const [x, y] = point(position, value);
+  const line = [...points, [x, y]].map(pair => pair.join(',')).join(' ');
+
+  return <div className="ridgeline-plot-layout">
+    <div className="ridgeline-week" aria-hidden="true">
+      <strong>{Math.round(value)}%</strong><span>Week {week + 1} of {last + 1}</span>
     </div>
-  </div></section>
-    <section className="ridgeline-progress-band" data-reveal>
-    <figure className="landing-shell landing-chart" aria-labelledby="landing-chart-title">
-      <figcaption>
-        <span>My progress / Illustrative dashboard</span>
-        <h3 id="landing-chart-title">Five weeks of learning</h3>
-        <p>Illustrative data, not actual student results.</p>
-      </figcaption>
-      <div className="landing-chart-controls" role="group" aria-label="Progress metric">
-        {metrics.map(({ label }, index) => <button key={label} type="button" aria-pressed={selected === index}
-          onClick={() => setSelected(index)}>{label}</button>)}
-      </div>
-      <div aria-live="polite">
-        <p className="landing-chart-caption">{metric.description} (%)</p>
-        <div className="ridgeline-plot-layout">
-          <div className="ridgeline-week"><strong>{metric.values.at(-1)}%</strong><span>Week 5 of 5</span></div>
-          <div className="ridgeline-plot" key={metric.label}>
-            <svg viewBox="0 0 600 190" aria-hidden="true">
-              <defs><linearGradient id="ridgeline-area" x2="0" y2="1"><stop stopColor="#960327" /><stop offset="1" stopColor="#960327" stopOpacity="0" /></linearGradient></defs>
-              {[34, 104, 174].map(y => <line key={y} x1="32" x2="568" y1={y} y2={y} />)}
-              <polygon points={`32,174 ${line} 568,174`} fill="url(#ridgeline-area)" />
-              <polyline points={line} />
-              {points.map(([x, y], index) => <g key={x} transform={`translate(${x},${y})`}>
-                <circle r="5" /><text y="-13">{metric.values[index]}%</text>
-              </g>)}
-            </svg>
-            <ol className="ridgeline-weeks" aria-label={metric.description}>{metric.values.map((value, index) =>
-              <li key={index}>Week {index + 1}<span className="visually-hidden">: {value}%</span></li>)}</ol>
+    <div className="ridgeline-plot">
+      <svg viewBox="0 0 600 190" aria-hidden="true">
+        <defs><linearGradient id="ridgeline-area" x2="0" y2="1"><stop stopColor="#960327" /><stop offset="1" stopColor="#960327" stopOpacity="0" /></linearGradient></defs>
+        {[34, 104, 174].map(row => <line key={row} x1="32" x2="568" y1={row} y2={row} />)}
+        <polygon points={`32,174 ${line} ${x},174`} fill="url(#ridgeline-area)" />
+        <polyline points={line} />
+        {points.map(([px, py], index) => <g key={px} transform={`translate(${px},${py})`}>
+          <circle r="5" /><text y="-13">{metric.values[index]}%</text>
+        </g>)}
+        <circle className="plot-head" cx={x} cy={y} r="5" />
+      </svg>
+      <ol className="ridgeline-weeks" aria-label={metric.description}>{metric.values.map((percent, index) =>
+        <li key={index} aria-current={week === index ? 'step' : undefined}>
+          Week {index + 1}<span className="visually-hidden">: {percent}%</span>
+        </li>)}</ol>
+    </div>
+  </div>;
+}
+
+export function LearningProgress() {
+  const { selected, select, panel, visible } = useScrollSteps(metrics.length);
+  const metric = metrics[selected];
+  return <>
+    <FeatureTour />
+    <section className="ridgeline-progress-band">
+      <div className="chart-panel" ref={panel}>
+        <figure className="landing-shell landing-chart" aria-labelledby="landing-chart-title">
+          <figcaption>
+            <span>My progress / Illustrative dashboard</span>
+            <h3 id="landing-chart-title">Five weeks of learning</h3>
+            <p>Illustrative data, not actual student results.</p>
+          </figcaption>
+          <div className="landing-chart-controls" role="group" aria-label="Progress metric">
+            {metrics.map(({ label }, index) => <button key={label} type="button" aria-pressed={selected === index}
+              onClick={() => select(index)}>{label}</button>)}
           </div>
-        </div>
+          <p className="landing-chart-caption" aria-live="polite">{metric.description} (%)</p>
+          <WeeklyPlot key={metric.label} metric={metric} visible={visible} />
+          <div className="chart-next" aria-hidden="true">
+            <ArrowDown size={16} /> Scroll to {metrics[selected + 1]?.label ?? 'FAQs'}
+          </div>
+        </figure>
       </div>
-    </figure>
-  </section></>;
+    </section>
+  </>;
 }
 
 const questions = [
@@ -116,29 +175,14 @@ export function LandingHelp() {
       <div>
         <p className="landing-kicker">Before you start</p>
         <h2 id="landing-faq-title">Before you begin</h2>
-        <a className="landing-text-link" href="#contact">Still have a question? <ArrowRight size={18} aria-hidden="true" /></a>
+        <a className="landing-text-link" href="#footer-contact">Still have a question? <ArrowRight size={18} aria-hidden="true" /></a>
       </div>
       <div className="landing-questions">
-        {questions.map(({ title, answer }) => <details key={title}>
-          <summary>{title}<Plus size={19} aria-hidden="true" /></summary>
+        {questions.map(({ title, answer }, index) => <details key={title} open>
+          <summary><span aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>{title}<Plus size={19} aria-hidden="true" /></summary>
           <p>{answer}</p>
         </details>)}
       </div>
-    </section>
-    <section id="contact" className="landing-contact" aria-labelledby="landing-contact-title" data-reveal>
-      <div className="landing-shell landing-contact-inner">
-        <div>
-          <p className="landing-kicker">Contact</p>
-          <h2 id="landing-contact-title">Need a hand?</h2>
-          <p>Find the right place to ask your question.</p>
-        </div>
-        <div className="landing-contact-links">
-          <a href="/login"><MessageCircle aria-hidden="true" /><span><strong>Ask your teacher</strong><small>Sign in to use your course Messages.</small></span><ArrowRight size={18} aria-hidden="true" /></a>
-          <a href="/forgot-password"><CircleHelp aria-hidden="true" /><span><strong>Reset your password</strong><small>Get back into your AI Buddy account.</small></span><ArrowRight size={18} aria-hidden="true" /></a>
-          <a href="/contact"><GraduationCap aria-hidden="true" /><span><strong>Institution and account support</strong><small>Find help through your institution.</small></span><ArrowRight size={18} aria-hidden="true" /></a>
-        </div>
-      </div>
-      <img className="ridgeline-support-art" src={trailArt} alt="" loading="lazy" width="676" height="482" />
     </section>
     <section className="ridgeline-final" data-reveal><div className="landing-shell">
       <h2>Your next step starts here.</h2>

@@ -209,7 +209,6 @@ test('teacher can set quiz points and switch a manual quiz to Google Forms', asy
 
 test('the new login shows the displaced device and a revoked workspace returns to sign-in', async ({ page }) => {
   await teacherSession(page);
-  await page.route('**/api/v1/courses/popular', route => route.fulfill({ json: courses }));
   await page.route('**/api/v1/auth/login', route => route.fulfill({ json: {
     ...teacher, displacedDevice: 'Chrome on Android',
   } }));
@@ -217,11 +216,10 @@ test('the new login shows the displaced device and a revoked workspace returns t
     courses: 0, students: 0, lecturesToday: 0, recentCourses: [], studentMetrics: null,
   } }));
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Popular courses' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Learn AI. Create Impact', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Find your path in AI.', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Sign in' })).toHaveCount(0);
   await page.getByRole('link', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Popular courses' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Find your path in AI.', exact: true })).toHaveCount(0);
   await page.getByLabel('Email address').fill(teacher.email);
   await page.getByLabel('Password', { exact: true }).fill('fixture-password');
   await page.getByRole('button', { name: 'Sign in' }).click();
@@ -232,45 +230,100 @@ test('the new login shows the displaced device and a revoked workspace returns t
   await expect(page).toHaveURL(/\/login\?session=ended$/);
 });
 
-test('the landing page preserves custom thumbnails and searches the public catalog', async ({ page }, info) => {
-  const featured = [{ ...courses[0], customThumbnail: true }, courses[1],
-    { ...courses[0], id: 9, title: 'AI Fundamentals', cover: 'LEARNING' }];
+test('landing search opens the public catalog with custom thumbnails', async ({ page }, info) => {
+  const course = { ...courses[0], customThumbnail: true };
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
-  await page.route('**/api/v1/courses/popular', route => route.fulfill({ json: featured }));
   await page.route('**/api/v1/courses/8/thumbnail', route => route.fulfill({
     path: fileURLToPath(new URL('../src/assets/course-ml-reference.png', import.meta.url)),
     contentType: 'image/png',
   }));
-  await page.route('**/api/v1/courses/8', route => route.fulfill({ json: featured[0] }));
+  await page.route('**/api/v1/courses/8', route => route.fulfill({ json: course }));
   await page.route(url => url.pathname === '/api/v1/courses', route => {
     expect(new URL(route.request().url()).searchParams.get('q')).toBe('Computer Networks');
-    return route.fulfill({ json: [featured[0]] });
+    return route.fulfill({ json: [course] });
   });
   await page.goto('/');
   await expect(page.getByRole('link', { name: 'Verify certificate' })).toHaveCount(0);
-  const popular = page.getByRole('region', { name: 'Popular courses' });
-  await expect(popular.getByRole('article')).toHaveCount(3);
-  const thumbnail = popular.getByRole('article').first().locator('img');
-  await expect(thumbnail).toHaveAttribute('src', '/api/v1/courses/8/thumbnail');
-  await expect.poll(() => thumbnail.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await expect(page.getByRole('region', { name: 'Popular courses' })).toHaveCount(0);
+  await expect(page.locator('.ridgeline-hero-strip')).toContainText('Ages 6+');
+  await expect(page.getByRole('navigation', { name: 'Public navigation' }).getByText('Collaboration')).toHaveCount(0);
+  await expect(page.locator('.landing-hero .partner-logos')).toHaveCount(0);
+  await expect(page.locator('#collaboration .partner-logos img')).toHaveCount(4);
   for (const [width, height] of [[1600, 1000], [1440, 900], [768, 1024], [390, 844]]) {
     await page.setViewportSize({ width, height });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    expect(await page.locator('.landing-header').evaluate(header =>
+      header.scrollWidth <= header.clientWidth)).toBe(true);
+    const header = await page.locator('.landing-header').boundingBox();
+    const heroCopy = await page.locator('.landing-hero-content .landing-kicker').boundingBox();
+    expect(heroCopy!.y).toBeGreaterThanOrEqual(header!.y + header!.height);
     await page.screenshot({ path: info.outputPath(`landing-${width}x${height}.png`), fullPage: true });
+    if (width >= 1440) {
+      expect(header!.height).toBeLessThan(60);
+      await page.locator('#learning-paths').screenshot({ path: info.outputPath(`paths-${width}.png`) });
+      await page.locator('.tour-selection[aria-hidden=false] img').evaluate(img => (img as HTMLImageElement).decode());
+      await page.locator('.tour-panel').screenshot({ path: info.outputPath(`tour-${width}.png`) });
+      await page.getByRole('contentinfo').screenshot({ path: info.outputPath(`footer-${width}.png`) });
+    }
   }
-  await popular.getByRole('link', { name: 'Computer Networks' }).click();
-  await expect(page).toHaveURL(/\/courses\/8$/);
-  await expect(page.getByRole('link', { name: 'Verify certificate' })).toHaveCount(0);
-  await page.goBack();
   await page.getByRole('searchbox', { name: 'Search courses' }).fill('Computer Networks');
   await page.getByRole('button', { name: 'Search courses' }).click();
   await expect(page).toHaveURL(/\/courses\?q=Computer\+Networks$/);
-  await expect(page.getByRole('link', { name: 'Computer Networks' })).toBeVisible();
+  const result = page.getByRole('link', { name: 'Computer Networks' });
+  await expect(result).toBeVisible();
+  const thumbnail = page.locator('img[src="/api/v1/courses/8/thumbnail"]').first();
+  await expect.poll(() => thumbnail.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await result.click();
+  await expect(page).toHaveURL(/\/courses\/8$/);
+  await expect(page.getByRole('link', { name: 'Verify certificate' })).toHaveCount(0);
+});
+
+test('both slim homepage strips move and respect reduced motion', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/');
+  const slogan = page.locator('.strip-track');
+  const verbs = page.locator('.verb-track');
+  for (const track of [slogan, verbs]) {
+    const start = await track.evaluate(element => getComputedStyle(element).transform);
+    await expect.poll(() => track.evaluate(element => getComputedStyle(element).transform)).not.toBe(start);
+  }
+  const background = await slogan.locator('..').evaluate(element => getComputedStyle(element).backgroundColor);
+  await expect(verbs.locator('..')).toHaveCSS('background-color', background);
+  for (const track of [slogan, verbs]) {
+    expect(await track.locator('..').evaluate(element => element.clientWidth)).toBe(1440);
+  }
+  const dot = page.locator('.ridgeline-route .route-accent');
+  await page.locator('.ridgeline-route').scrollIntoViewIfNeeded();
+  const position = () => dot.evaluate(element => element.getBoundingClientRect().x);
+  const start = await position();
+  await expect.poll(position).not.toBe(start);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(slogan).toHaveCSS('animation-name', 'none');
+  await expect(verbs).toHaveCSS('animation-name', 'none');
+  await expect(dot).toBeHidden();
+});
+
+test('only the hovered or keyboard-focused path has the Discover highlight', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const cards = page.locator('.landing-path-card');
+  const highlights = () => cards.evaluateAll(items => items.map(card => getComputedStyle(card, '::before').opacity));
+  await expect.poll(highlights).toEqual(['1', '0', '0', '0']);
+  for (const index of [1, 2, 3, 0]) {
+    await cards.nth(index).hover();
+    await expect.poll(highlights).toEqual([0, 1, 2, 3].map(i => i === index ? '1' : '0'));
+  }
+  await page.mouse.move(0, 0);
+  await cards.nth(0).getByRole('link').focus();
+  await page.keyboard.press('Tab');
+  await expect(cards.nth(1).getByRole('link')).toBeFocused();
+  await expect(page.locator('.landing-path-card:hover')).toHaveCount(0);
+  await expect.poll(highlights).toEqual(['0', '1', '0', '0']);
 });
 
 test('age pathways use the existing catalog filters and respect reduced motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.route('**/api/v1/courses/popular', route => route.fulfill({ json: [] }));
   await page.route(url => url.pathname === '/api/v1/courses', route => route.fulfill({ json: [] }));
   await page.goto('/');
   await expect(page.locator('#landing-title')).toHaveCSS('animation-name', 'none');
@@ -278,6 +331,8 @@ test('age pathways use the existing catalog filters and respect reduced motion',
   await expect(page).toHaveURL(/#learning-paths$/);
   const school = page.getByRole('region', { name: 'School', exact: true });
   const college = page.getByRole('region', { name: 'College', exact: true });
+  await expect(page.locator('#learning-paths').getByRole('button', { name: 'Institutions' })).toHaveCount(0);
+  await expect(page.locator('.landing-path-groups .landing-path-card')).toHaveCount(4);
   await expect(school.getByRole('link')).toHaveCount(3);
   await expect(college.getByRole('link')).toHaveCount(1);
   await expect(college.getByRole('link', { name: 'College courses' })).toBeVisible();
@@ -305,14 +360,12 @@ test('age pathways use the existing catalog filters and respect reduced motion',
 
 test('the showcase exposes its partnership, interactive preview, FAQs and real support routes', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.route('**/api/v1/courses/popular', route => route.fulfill({ json: [] }));
   await page.goto('/');
-  const partner = page.getByRole('region', { name: 'AI Buddy × IIC, IIT Kharagpur' });
+  const partner = page.getByRole('region', { name: /Certificate in AI Essentials/ });
   await expect(partner.getByRole('img', { name: 'Innovation and Incubation Cell' })).toBeVisible();
-  await expect(partner.getByRole('img', { name: 'IIT Kharagpur crest' })).toBeVisible();
-  await page.getByRole('button', { name: 'Institutions' }).click();
-  await expect(page.getByRole('link', { name: 'Contact and support' })).toHaveAttribute('href', '/contact');
-  await page.getByRole('button', { name: 'Students' }).click();
+  await expect(partner.getByRole('img', { name: 'IIT Kharagpur', exact: true })).toBeVisible();
+  await expect(partner.locator('.cert-bar .partner-logos img')).toHaveCount(2);
+  await expect(partner.getByRole('link', { name: 'Visit the IIC website' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'School', exact: true })).toBeVisible();
   const chart = page.getByRole('figure', { name: 'Five weeks of learning' });
   await expect(chart.getByText('Illustrative data, not actual student results.')).toBeVisible();
@@ -321,13 +374,15 @@ test('the showcase exposes its partnership, interactive preview, FAQs and real s
   await expect(chart.getByRole('list', { name: 'Share of marked sessions attended each week' })).toContainText('Week 5: 100%');
   const faq = page.getByRole('region', { name: 'Before you begin' });
   const question = faq.getByText('What if I miss a live class?');
+  await expect(faq.getByText('Look in your course workspace', { exact: false })).toBeVisible();
   await question.focus();
   await page.keyboard.press('Enter');
-  await expect(faq.getByText('Look in your course workspace', { exact: false })).toBeVisible();
-  await page.keyboard.press('Enter');
   await expect(faq.getByText('Look in your course workspace', { exact: false })).toBeHidden();
-  const contact = page.getByRole('region', { name: 'Need a hand?' });
-  await contact.getByRole('link', { name: 'Institution and account support', exact: false }).click();
+  await page.keyboard.press('Enter');
+  await expect(faq.getByText('Look in your course workspace', { exact: false })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Need a hand?' })).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Public navigation' }).getByText('Contact')).toHaveAttribute('href', '#footer-contact');
+  await faq.getByRole('link', { name: 'Still have a question?' }).click();
   await expect(page.getByRole('heading', { name: 'Contact Us' })).toBeVisible();
   await expect(page).toHaveURL(/\/#footer-contact$/);
 });
