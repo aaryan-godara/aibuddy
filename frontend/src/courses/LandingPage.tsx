@@ -1,10 +1,9 @@
 import { useEffect, useRef } from 'react';
-import { ArrowRight, Search } from 'lucide-react';
-import logo from '../assets/ai-buddy-logo-transparent.png';
+import { ArrowRight } from 'lucide-react';
 import { schoolLevels } from './course-ui';
 import { useScrollSteps } from './useScrollSteps';
-import { ImpactHero, LandingHelp, LearningProgress } from './LandingShowcase';
-import { Certification, CollegePathways, ProjectsAndStructure, SloganStrip, TrackSelector, Wordmark } from './LandingSections';
+import { FinalCallToAction, ImpactHero, LandingHelp, LearningProgress } from './LandingShowcase';
+import { Certification, CollegePathways, ProjectMarquee, ProjectsAndStructure, TrackSelector, Wordmark } from './LandingSections';
 import './landing.css';
 
 const schoolPaths = [
@@ -73,6 +72,12 @@ function LearningPaths() {
 export function LandingPage() {
   const main = useRef<HTMLElement>(null);
   useEffect(() => {
+    const anchor = location.hash;
+    if (anchor === '#learning-paths' || anchor === '#faq') {
+      document.getElementById(anchor.slice(1))?.scrollIntoView();
+    }
+  }, []);
+  useEffect(() => {
     if (!main.current || !('IntersectionObserver' in window) ||
         matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const observer = new IntersectionObserver(entries => {
@@ -82,37 +87,31 @@ export function LandingPage() {
         observer.unobserve(target);
       });
     }, { threshold: 0.13 });
-    main.current.querySelectorAll('[data-reveal]').forEach(section => observer.observe(section));
-    return () => observer.disconnect();
+    const sections = main.current.querySelectorAll('[data-reveal]');
+    sections.forEach(section => {
+      if (section.classList.contains('cert-bar')) section.classList.add('cert-bar-reveal');
+      observer.observe(section);
+    });
+    return () => {
+      observer.disconnect();
+      sections.forEach(section => section.classList.remove('cert-bar-reveal'));
+    };
   }, []);
 
   return <div className="landing">
     <a className="landing-skip" href="#landing-main">Skip to content</a>
-    <header className="landing-shell landing-header">
-      <a className="landing-brand" href="/"><img src={logo} alt="AI Buddy" /></a>
-      <nav aria-label="Public navigation">
-        <a href="#learning-paths">Paths</a>
-        <a href="/courses">Courses</a>
-        <a href="#faq">FAQs</a>
-        <a href="#footer-contact">Contact</a>
-      </nav>
-      <form className="landing-search" role="search" action="/courses">
-        <button type="submit" aria-label="Search courses"><Search size={19} aria-hidden="true" /></button>
-        <input type="search" name="q" aria-label="Search courses" placeholder="Search courses" maxLength={160} />
-      </form>
-
-      <a className="landing-button" href="/login">Sign in</a>
-    </header>
     <main id="landing-main" ref={main}>
-      <ImpactHero />
-      <SloganStrip />
-      <Certification />
+      <ImpactHero>
+        <ProjectMarquee />
+        <Certification />
+      </ImpactHero>
       <TrackSelector />
       <LearningPaths />
       <CollegePathways />
       <ProjectsAndStructure />
       <LearningProgress />
       <LandingHelp />
+      <FinalCallToAction />
       <Wordmark />
     </main>
   </div>;

@@ -12,7 +12,7 @@ import { Assessments, QuizEditor, StudentAttempt, StudentQuiz } from './Assessme
 import { Certificates, Gradebook, StudentLearning } from './AcademicPages';
 import { SavedSignatureSettings } from './CertificateSignature';
 import { CommunityCourses, CourseAssistant, CourseForum, CourseMessages } from './CommunityPages';
-import logo from '../assets/ai-buddy-logo-transparent.png';
+import { PublicPageHeader } from '../PublicNavigation';
 import { AdminReports, CourseAnalytics, CoursePeople, CoursePerson } from './AnalyticsPages';
 import { AccountStatusFilter, ManageAccount, TeacherAssignments, accountStatus } from './AdminAccounts';
 import { TeacherSupport } from './TeacherSupport';
@@ -130,13 +130,7 @@ export function PublicCourses({ path }: { path: string }) {
   if (path === '/') return <LandingPage />;
   const id = /^\/courses\/(\d+)$/.exec(path)?.[1];
   return <div className={id ? 'public-courses' : 'public-courses ridgeline-catalog'}>
-    <header className="identity-header">
-      <a href="/"><img src={logo} alt="AI Buddy" /></a>
-      <nav className="workspace-actions" aria-label="Public navigation">
-        <a href="/courses">Courses</a>
-        <a className="button-outline" href="/login">Sign in</a>
-      </nav>
-    </header>
+    <PublicPageHeader />
     <main className="workspace-main workspace-inner-page">
       {id ? <Load<Course> endpoint={`/courses/${id}`}>{(course) => <Detail course={course} />}</Load>
         : <List path="/courses" endpoint="/courses" title="Find your next course" />}

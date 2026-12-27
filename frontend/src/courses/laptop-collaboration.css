@@ -1,0 +1,35 @@
+.laptop-stage { position: relative; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .laptop-story[data-laptop-pin] .laptop-stage { position: sticky; top: 0; }
+  .laptop-story[data-laptop-pin]::after { content: ''; display: block; height: var(--laptop-travel); }
+}
+
+.laptop-screen {
+  position: absolute;
+  inset: 0 auto auto 0;
+  pointer-events: none;
+  opacity: 0;
+  transform-origin: 0 0;
+  background:
+    radial-gradient(ellipse at 94% 0%, #46051d, transparent 62%),
+    linear-gradient(125deg, #09080e, #190910 68%, #100b10);
+}
+
+.laptop-screen > * { position: absolute; left: 0; opacity: 0; }
+.laptop-screen img { display: block; height: auto; }
+.laptop-screen .laptop-iic { aspect-ratio: 1; object-fit: cover; }
+.laptop-cross {
+  color: #fff;
+  text-align: center;
+  font: 300 24px/17px var(--ridge-body);
+}
+
+.laptop-student-layer {
+  position: absolute;
+  inset: 0 auto auto 0;
+  /* Share the photo's shading without tinting the laptop artwork. */
+  z-index: -2;
+  pointer-events: none;
+  transform-origin: 0 0;
+}

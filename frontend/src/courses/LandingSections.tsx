@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { useScrollSteps } from './useScrollSteps';
-import { brandTagline } from '../branding';
+import { LandingCurriculum } from './LandingCurriculum';
 import buddy from '../assets/ai-buddy-dark.png';
 import { PartnerLogos } from '../PartnerLogos';
-import campus from '../assets/section-campus.jpg';
+import campus from '../assets/iit-kharagpur-aerial.webp';
 import school from '../assets/section-school.jpg';
 import college from '../assets/section-college.jpg';
 import institution from '../assets/section-institution.jpg';
@@ -12,10 +12,77 @@ import pathways from './landing-pathways.json';
 import './landing-sections.css';
 export { Wordmark } from './LandingWordmark';
 
-export function SloganStrip() {
-  return <div className="abx strip" aria-hidden="true">
-    <div className="strip-track">{Array.from({ length: 12 }, (_, index) =>
-      <span key={index}>{brandTagline}<i>✦</i></span>)}</div>
+const marqueePhrases = [
+  { text: 'Pick a project', outline: false },
+  { text: 'Build with a mentor', outline: true },
+  { text: 'Show what you made', outline: false },
+  { text: 'Present it', outline: true },
+  { text: 'Lead with it', outline: false },
+];
+const editorialPhrases = [
+  { text: 'Discover AI', outline: false },
+  { text: 'Create with AI', outline: true },
+  { text: 'Lead with AI', outline: false },
+  { text: 'Explore AI Careers', outline: true },
+  { text: 'Build Your Portfolio', outline: false },
+];
+
+export function ProjectMarquee({ editorial = false }: { editorial?: boolean }) {
+  const trackRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const track = trackRef.current;
+    const group = track?.firstElementChild;
+    if (!track || !group) return;
+
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    let groupWidth = 0;
+    let frame = 0;
+    const schedule = () => {
+      if (frame || reducedMotion.matches) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (reducedMotion.matches || !groupWidth) return;
+        // The reference moves 0.55px left per pixel scrolled down, wrapping at one repeat.
+        const offset = ((window.scrollY * .55 % groupWidth) + groupWidth) % groupWidth;
+        track.style.transform = `translateX(${-offset}px)`;
+      });
+    };
+    const measure = () => {
+      groupWidth = group.getBoundingClientRect().width;
+      schedule();
+    };
+    const updateMotion = () => {
+      if (reducedMotion.matches) track.style.removeProperty('transform');
+      else measure();
+    };
+
+    const resize = new ResizeObserver(measure);
+    resize.observe(group);
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('pageshow', schedule);
+    reducedMotion.addEventListener('change', updateMotion);
+    measure();
+    return () => {
+      cancelAnimationFrame(frame);
+      resize.disconnect();
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('pageshow', schedule);
+      reducedMotion.removeEventListener('change', updateMotion);
+      track.style.removeProperty('transform');
+    };
+  }, []);
+
+  return <div className={`project-marquee project-marquee--${editorial ? 'editorial' : 'hero'}`} aria-hidden="true">
+    <div className="project-marquee-track" ref={trackRef}>
+      {[0, 1, 2].map(copy => <div className="project-marquee-group" key={copy}>
+        {(editorial ? editorialPhrases : marqueePhrases).map(({ text, outline }) => <span className={outline ? 'outline' : undefined} key={text}>
+          {text} {editorial ? <svg viewBox="0 0 30 30" aria-hidden="true">
+            <path d="M15 0Q18 12 30 15Q18 18 15 30Q12 18 0 15Q12 12 15 0" />
+          </svg> : <i>✦</i>}
+        </span>)}
+      </div>)}
+    </div>
   </div>;
 }
 
@@ -39,7 +106,7 @@ export function Certification() {
       <div className="cert-path"><small>The school pathway</small><b>Discover <i>→</i> Create <i>→</i> Lead</b></div>
     </div></div>
     <p className="cert-cap">IIT Kharagpur · Main building</p>
-    <div className="cert-bar"><div className="wrap cert-bar-inner">
+    <div className="cert-bar" data-reveal><div className="cert-bar-inner">
       <div className="cert-lockup">
         <img className="bar-ai" src={buddy} alt="AI Buddy" />
         <span className="bar-divider" aria-hidden="true" />
@@ -154,59 +221,9 @@ export function CollegePathways() {
   </div></section>;
 }
 
-const verbs = ['Pick a project', 'Build with a mentor', 'Show what you made', 'Present it', 'Lead with it'];
-const structure = [
-  [38, 'School', 'modules', 'Across Discover, Create and Lead: 10, 16 and 12 modules per level.', 'School track'],
-  [3, 'Levels,', 'both tracks', 'Basic, Intermediate and Advanced in school and in every college pathway.', 'Basic → Advanced'],
-  [4, 'College', 'pathways', 'Forward Deployed, Generative AI, Agentic AI and GTM Engineering.', 'College track'],
-  [3, 'LMS', 'portals', 'Student, Teacher and Admin bring classes, recordings and materials together.', 'On the LMS'],
-] as const;
-
-function ProgramCount({ total }: { total: number }) {
-  const [count, setCount] = useState(total);
-  const ref = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    const reduced = matchMedia('(prefers-reduced-motion:reduce)');
-    let frame = 0;
-    const observer = new IntersectionObserver(entries => {
-      if (!entries[0].isIntersecting) return;
-      observer.disconnect();
-      if (reduced.matches) return;
-      const start = performance.now();
-      function tick(now: number) {
-        const progress = reduced.matches ? 1 : Math.min((now - start) / 1800, 1);
-        setCount(Math.round(total * (1 - (1 - progress) ** 3)));
-        if (progress < 1) frame = requestAnimationFrame(tick);
-      }
-      frame = requestAnimationFrame(tick);
-    }, { threshold: .35 });
-    observer.observe(ref.current!);
-    return () => { observer.disconnect(); cancelAnimationFrame(frame); };
-  }, [total]);
-  return <span className="big" ref={ref}><span className="visually-hidden">{total} </span>
-    <span aria-hidden="true">{String(count).padStart(2, '0')}<i>.</i></span></span>;
-}
-
 export function ProjectsAndStructure() {
-  return <>
-    <section className="abx projects-sec" id="abx-projects"><div className="wrap">
-      <SectionHead label="Student projects" title={<>Don’t just learn AI<span className="dot">.</span> <em>Ship</em> something<span className="dot">.</span></>}>
-        Take a project from a first sketch to a classroom demo with help from a mentor.
-      </SectionHead>
-    </div><div className="verb-strip" aria-hidden="true"><div className="verb-track">
-      {[...verbs, ...verbs, ...verbs, ...verbs].map((verb, index) => <span key={index} className={index % verbs.length % 2 ? 'outline' : undefined}>
-        {verb}<i>✦</i></span>)}
-    </div></div></section>
-    <section className="abx impact"><div className="wrap">
-      <SectionHead label="The structure" title={<>Built to take you <em>further.</em></>}>
-        School students progress through three levels. College students choose a role and build a portfolio.
-      </SectionHead>
-      {structure.map(([total, lead, end, text, tag], index) => <div key={lead} className="impact-row"
-        id={index === 3 ? 'abx-portals' : undefined}>
-        <ProgramCount total={total} /><div><h3>{lead} <em>{end}</em></h3><p>{text}</p>
-          {index === 3 && <a href="/login">Sign in to the LMS <span aria-hidden="true">↗</span></a>}</div>
-        <span className="row-tag">{tag}</span>
-      </div>)}
-    </div></section>
-  </>;
+  return <div className="program-editorial">
+    <div id="abx-projects"><ProjectMarquee editorial /></div>
+    <LandingCurriculum />
+  </div>;
 }

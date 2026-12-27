@@ -16,10 +16,10 @@ body :is(.workspace,.landing,.identity-page,.public-courses,.site-footer) :is(h1
   font-family:var(--ridge-editorial); font-weight:400; letter-spacing:-.046em; line-height:1.08;
 }
 body :is(h1,h2,.aside-title) em { color:var(--link) }
-body :is(.workspace,.public-courses,.identity-page) :is(input:not([type=checkbox],[type=radio]),select,textarea) {
+body :is(.workspace,.public-courses,.identity-page) :is(input:not([type=checkbox],[type=radio]),select,textarea):not(:where(.landing-search *)) {
   background-color:var(--field); border-color:var(--field-line); color:var(--ink); border-radius:.55rem;
 }
-body :is(.workspace,.public-courses,.identity-page) :is(button[type=submit],.workspace-button,.button-outline,.assistant-launcher) {
+body :is(.workspace,.public-courses,.identity-page) :is(button[type=submit],.workspace-button,.button-outline,.assistant-launcher):not(:where(.landing-search *)) {
   border-radius:99rem; min-height:2.75rem; padding:.68rem 1.3rem;
 }
 body .workspace .button-outline { background:transparent; color:var(--link) }
@@ -177,13 +177,19 @@ body .workspace .dashboard-slide :is(h3 a,p) { color:var(--ink) }
 
 /* Public story */
 body .landing { background:#19161b; overflow:clip }
-body .landing-hero { min-height:clamp(38rem,56.25vw,66rem) }
-body .landing-hero .landing-hero-content { padding-top:clamp(8rem,10.8vw,13rem) }
-body .landing .landing-hero h1 { max-width:none; margin:1.1rem auto; font-size:clamp(3.4rem,7.15vw,8rem); letter-spacing:-.045em; word-spacing:normal; font-optical-sizing:none }
-body .landing-hero .landing-hero-description { font-size:clamp(1rem,1.5vw,1.6rem); margin-bottom:1.8rem }
-body .landing-hero .landing-button { min-height:3.8rem; padding-inline:1.75rem; gap:2.2rem; font-size:1.1rem }
-body .ridgeline-hero-strip .landing-shell { min-height:clamp(4rem,7.4vw,8rem); width:90% }
-body .ridgeline-hero-strip :is(p,a) { font-size:clamp(.88rem,1.3vw,1.4rem); gap:1rem }
+body .landing .landing-hero h1 {
+  max-width:none; margin:.5rem auto .75rem; margin-top:clamp(.44rem,1dvh,.5rem);
+  font-size:clamp(3.62rem,min(7.6vw,12.23vh),8.5rem);
+  font-size:clamp(3.62rem,min(7.6vw,12.23dvh),8.5rem);
+  letter-spacing:-.045em; word-spacing:normal; font-optical-sizing:none;
+}
+body .landing-hero .landing-button { min-height:3.42rem; padding:.585rem calc(1.575rem - 1px); gap:1rem; font-size:1.1rem }
+body .landing-hero .landing-button:focus-visible { outline-color:var(--ridge-white) }
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  body .landing-hero .landing-button { transition:translate .28s ease,background-color .28s ease,box-shadow .28s ease }
+  body .landing-hero .landing-button:hover { translate:0 -2px }
+  body .landing-hero .landing-button:active { translate:0 0 }
+}
 body .landing-header input[type=search]::placeholder { color:#584950 }
 body .landing-header { width:min(92%,85rem); min-height:3.3rem; padding-block:.22rem; gap:clamp(.7rem,1.65vw,1.45rem) }
 body .landing-header .landing-brand img { width:clamp(6rem,9vw,8.5rem) }
@@ -197,7 +203,7 @@ body .landing-paths { background:none; isolation:isolate; position:relative }
   background:repeating-radial-gradient(ellipse 90% 160% at 60% 220%,transparent 0 13px,#583442 14px,transparent 15px);
   opacity:.52; mask-image:linear-gradient(90deg,transparent,black 50%,transparent)
 }
-body .landing :is(.landing-section-heading h2,.tour h2,.landing-faq h2) { font-size:clamp(2.7rem,5vw,5rem) }
+body .landing :is(.landing-section-heading h2,.tour h2) { font-size:clamp(2.7rem,5vw,5rem) }
 body .landing-partner { background:var(--surface); box-shadow:0 0 0 100vmax var(--surface); clip-path:inset(0 -100vmax); padding-block:3rem }
 body .landing-partner-lockup .landing-partner-brand:first-child { background:none }
 body .landing-partner-lockup img { max-height:5rem; object-fit:contain }
@@ -207,11 +213,6 @@ body .public-courses .course-card { position:relative; counter-increment:course 
   content:counter(course,decimal-leading-zero); position:absolute; top:1.2rem; left:1.2rem; border-radius:99rem;
   background:var(--ink); color:#171116; padding:.7rem 1rem; z-index:1; pointer-events:none; font:400 .88rem var(--ridge-mono)
 }
-body .landing-questions summary { justify-content:flex-start; gap:2rem; padding-block:1.35rem }
-body .landing-questions summary span { color:var(--link); font:400 .85rem var(--ridge-mono) }
-body .landing-questions summary svg { margin-left:auto }
-body .landing-questions details p { padding-left:3rem }
-body .ridgeline-final { background:#0e0b10 }
 body .ridgeline-learning { background:#141116 }
 @media(max-width:1100px) {
   body .landing-header nav { gap:1rem; margin-left:0 }
@@ -228,15 +229,9 @@ body .ridgeline-learning { background:#141116 }
   body .landing-header nav { gap:.35rem; justify-content:space-between }
   body .landing-header nav a { font-size:.73rem }
   body .landing-header .landing-button { margin-left:auto }
-  body .landing-hero .landing-hero-content { padding-top:12rem }
-  body .landing .landing-hero h1 { font-size:clamp(2.7rem,11vw,4.5rem) }
-  body .landing-hero { min-height:44rem }
-  body .ridgeline-hero-image { object-position:23% bottom; height:68%; top:auto; mask-image:linear-gradient(transparent,black 35%) }
+  body .landing .landing-hero h1 { font-size:clamp(2.87rem,11.7vw,4.78rem) }
   body .landing-hero::after { background:linear-gradient(#300b1b 12%,#300b1b77 52%,transparent 74%) }
-  body .ridgeline-hero-strip .landing-shell { width:94% }
-  body .ridgeline-hero-strip :is(p,a) { gap:.25rem; font-size:.76rem }
-  body .landing .landing-hero-description { max-width:28ch }
-  body .landing .landing-header { border-radius:1.6rem }
+  body .landing-header { border-radius:1.6rem }
   .catalog-hero,.catalog-description,body .public-courses .course-grid { grid-template-columns:minmax(0,1fr) }
   body .workspace .workspace-main .page-heading { background-size:cover,cover,auto; background-position:center; background-blend-mode:normal,multiply,normal }
   .workspace .page-heading>div:first-child { max-width:100% }
@@ -265,6 +260,9 @@ html::before { height:3px; background:#cf0a39; transform-origin:left; transform:
 @keyframes settle { from { opacity:0; translate:0 -12px } }
 @keyframes exit { to { opacity:0; transform:translateY(-12px) } }
 @keyframes sweep { 0% { transform:translateY(102%) } 46% { transform:translateY(0) } 100% { transform:translateY(-102%) } }
+@keyframes document-sweep { from { transform:translateY(102%) } 50% { transform:translateY(0) } to { transform:translateY(-102%) } }
+@keyframes document-hide-old { from { opacity:1 } to { opacity:0 } }
+@keyframes document-show-new { from { opacity:0 } to { opacity:1 } }
 @keyframes grow { from { clip-path:inset(0 100% 0 0) } }
 @media(prefers-reduced-motion:no-preference) {
 
@@ -272,23 +270,25 @@ html::before { height:3px; background:#cf0a39; transform-origin:left; transform:
   ::view-transition-old(root) { animation:exit .21s both }
   ::view-transition-new(root) { animation:rise .44s .38s var(--ease) both }
   ::view-transition-group(*) { animation-duration:.92s }
-  html.sweep:not(:active-view-transition)::after,html.sweep::view-transition-group(ridge-wipe) {
+  html.sweep:not(.document-sweep,:active-view-transition)::after,html.sweep::view-transition-group(ridge-wipe) {
     width:100vw; height:128vh; z-index:9999; inset:-14% 0; background:linear-gradient(140deg,#310618,#ae002d); clip-path:polygon(0 10%,32% 6%,44% 8%,69% 0,100% 10%,100% 100%,0 100%);
     animation:sweep .92s cubic-bezier(.65,0,.28,1) both;
   }
   html.sweep.reverse::after,html.sweep.reverse::view-transition-group(ridge-wipe) { animation-direction:reverse }
+  html.document-sweep::view-transition-group(ridge-wipe) { animation-name:document-sweep }
+  html.document-sweep::view-transition-old(root) { animation:document-hide-old .92s steps(2,jump-none) both }
+  html.document-sweep::view-transition-new(root) { animation:document-show-new .92s steps(2,jump-none) both }
   #ridge-wipe { position:fixed; pointer-events:none; inset:0; view-transition-name:ridge-wipe }
   ::view-transition-image-pair(ridge-wipe) { visibility:hidden }
   .workspace-sidebar { view-transition-name:rail }
   .workspace-topbar { view-transition-name:toolbar }
   .landing-header { animation:settle .58s var(--ease) both }
-  .landing-hero-content>*,.identity-aside,.identity-card h1,.page-heading.entered h1,.catalog-hero h1,.entered:is(.workspace-panel,.dashboard-summary,.course-card,.landing-questions details),.workspace-menu[open] .workspace-menu-items,dialog[open],.empty-panel,[role=status]:not(:empty) {
+  .landing-hero-content>*,.identity-aside,.identity-card h1,.page-heading.entered h1,.catalog-hero h1,.entered:is(.workspace-panel,.dashboard-summary,.course-card),.workspace-menu[open] .workspace-menu-items,dialog[open],.empty-panel,[role=status]:not(:empty) {
     animation:rise .66s var(--ease) backwards;
   }
   .landing-hero-content>:nth-child(2),:is(.course-card,.analysis-chart).entered:nth-child(2) { animation-delay:.07s }
   .landing-hero-content>:nth-child(3),:is(.course-card,.analysis-chart).entered:nth-child(3) { animation-delay:.14s }
   .landing-hero-content>:nth-child(4),.analysis-chart.entered:nth-child(n+4) { animation-delay:.22s }
-  .ridgeline-hero-image { transform-origin:bottom center; transform:translateY(var(--depth,0px)) scale(1.045) }
   .workspace-sidebar .workspace-nav-item { transition:background-color .28s }
   .workspace-panel:has(canvas.certificate-signature-pad),.workspace-panel:has(video) { animation:none!important }
   .workspace-main .in-focus { border-top-color:#bb4764!important }
@@ -297,9 +297,6 @@ html::before { height:3px; background:#cf0a39; transform-origin:left; transform:
   :is(a,button) svg { transition:translate .28s var(--ease) }
   :is(a,button):hover svg.lucide-arrow-right { translate:4px 0 }
   button:active:not(:disabled) { scale:.98; transition:scale .12s }
-  .landing-questions details { interpolate-size:allow-keywords }
-  .landing-questions details::details-content { block-size:0; overflow:hidden; transition:block-size .31s,content-visibility .31s allow-discrete }
-  .landing-questions details[open]::details-content { block-size:auto }
 }
 @media(prefers-reduced-motion:reduce) {
   *,*::before,*::after { animation:none!important; transition:none!important; scroll-behavior:auto!important }
@@ -384,12 +381,11 @@ body .identity-card:has(.site-info) { display:grid; grid-template-columns:1fr 1.
 }
 @media(max-width:760px) {
   body .landing-header { top:.6rem }
-  body .landing .landing-hero-description { margin-bottom:1.3rem }
+  body .landing-header.public-page-header { top:auto; margin-block-start:.6rem }
 }
 @media(prefers-reduced-motion:no-preference) {
   .workspace-nav-item[aria-current] .lucide,.landing-button .lucide { stroke-dasharray:90; animation:draw-icon .6s var(--ease) }
   .workspace :is(.form-status:not(:empty),.workspace-menu[open] .workspace-menu-items,.notification-menu,.notification-dot,.workspace-pill.positive) { animation:settle .28s var(--ease) }
-  .landing-questions details.entered summary svg { animation:rise .52s var(--ease) }
   .workspace .segmented-control button { transition:box-shadow .28s,color .28s,background-color .28s }
   .workspace .progress-bar>span { animation:grow .72s var(--ease) }
   .workspace .page-heading .workspace-actions a:active { scale:.98 }

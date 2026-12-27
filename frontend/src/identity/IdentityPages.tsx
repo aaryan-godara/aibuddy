@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import logo from '../assets/ai-buddy-logo-transparent.png';
+import { PublicPageHeader } from '../PublicNavigation';
 import { AuthForm, confirmedPassword, EmailField, NameField, PasswordFields } from './AuthForm';
 import { ApiError, homeFor, post } from './api';
 import type { Profile } from './api';
@@ -39,13 +39,7 @@ export function IdentityLayout({ title, intro, children, centered = false }: Lay
   const legal = ['/terms', '/privacy'].includes(location.pathname);
   return (
     <>
-      <header className="identity-header">
-        <a href="/"><img src={logo} alt="AI Buddy" /></a>
-        <nav className="workspace-actions" aria-label="Account">
-          <a href="/courses">Courses</a>
-          <a className="button-outline" href="/login">Sign in</a>
-        </nav>
-      </header>
+      <PublicPageHeader label="Account" />
       <main data-access={location.pathname} className={centered ? 'identity-page centered' : 'identity-page'}>
         {!centered && <aside className="identity-aside" aria-label="AI Buddy">
           <p className="page-eyebrow">AI Buddy  /  School and college</p>
@@ -162,7 +156,7 @@ export function IdentityPage({ path }: { path: string }) {
             <h2>Institutional terms</h2>
             <p>The institution’s approved terms are not available on this site. Contact your institution’s AI Buddy
               administrator for the terms that apply to your account.</p>
-            <a href="/#footer-contact">Contact and account help</a>
+            <a href="/contact">Contact and account help</a>
           </section>
           <section>
             <h2>Related information</h2>
@@ -187,7 +181,7 @@ export function IdentityPage({ path }: { path: string }) {
             <h2>Preview use</h2>
             <p>Use fictional data in this preview. The institution’s approved privacy policy and retention rules
               must be in place before real student registration opens.</p>
-            <a href="/#footer-contact">Ask a privacy question</a>
+            <a href="/contact">Ask a privacy question</a>
           </section>
         </div>
       </IdentityLayout>;

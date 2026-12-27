@@ -204,6 +204,16 @@ body .site-footer .site-footer-inner h2 {
   gap: .6rem; border-top: 1px solid var(--line); padding-top: .45rem; color: var(--muted);
 }
 .site-footer-bottom a { display: inline-flex; align-items: center; gap: .3rem; font-size: .78rem; padding-inline: 0; }
+.landing + .site-footer .site-footer-inner {
+  max-width: none;
+  padding: 2rem clamp(1rem, 3.25vw, 4rem) 1rem;
+  row-gap: 1.35rem;
+}
+.landing + .site-footer .site-footer-brand img { width: 8rem; }
+body .landing + .site-footer .site-footer-inner h2 { font-size: .75rem; }
+.landing + .site-footer :is(p, .site-footer-inner nav a, .site-footer-partner, .site-footer-bottom a) { font-size: .85rem; }
+.landing + .site-footer .site-footer-tagline { font-size: 1.08rem; }
+.landing + .site-footer .site-footer-bottom { padding-top: .7rem; }
 .workspace + .site-footer .site-footer-inner { padding: 1.35rem clamp(1rem,3vw,2.4rem) .9rem; }
 .site-footer [id] { scroll-margin-top: 1rem; }
 @media (max-width: 720px) {

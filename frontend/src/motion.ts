@@ -31,7 +31,7 @@ export function changePage(commit: () => void, changed: boolean, back = false) {
   void current.finished.finally(() => { if (active === current) { active = undefined; clearSweep(); } });
 }
 function clearSweep() {
-  root.classList.remove('sweep', 'reverse');
+  root.classList.remove('sweep', 'reverse', 'document-sweep');
 }
 function onEnd(event: AnimationEvent) {
   if (event.animationName === 'sweep') clearSweep();
@@ -50,8 +50,8 @@ function leaving(event: Swap) {
   const next = event.activation?.entry;
   const from = event.activation?.from;
   const target = next?.url && new URL(next.url);
-  if (!target || target.origin !== location.origin || target.pathname === location.pathname ||
-      target.hash || submission || reduce.matches || event.activation?.navigationType === 'reload') {
+  if (!event.viewTransition || !target || target.origin !== location.origin || target.pathname === location.pathname ||
+      submission || reduce.matches || event.activation?.navigationType === 'reload') {
     event.viewTransition?.skipTransition();
   } else {
     const back = next.index >= 0 && from && next.index < from.index;
@@ -60,26 +60,15 @@ function leaving(event: Swap) {
   submission = false;
   clearSweep();
 }
-function reveal(event?: Swap) {
-  try {
-    const direction = sessionStorage.getItem(directionKey);
-    sessionStorage.removeItem(directionKey);
-    if (direction && !reduce.matches) sweep(direction === 'back');
-    else if (!root.classList.contains('sweep')) event?.viewTransition?.skipTransition();
-  } catch { event?.viewTransition?.skipTransition(); }
-}
 document.addEventListener('submit', submitting);
 window.addEventListener('pageswap', leaving);
-window.addEventListener('pagereveal', reveal);
-reveal();
 
-const watched = '.workspace-panel, .dashboard-summary, .course-card, .landing-questions details, .impact-row, fieldset, .page-heading';
+const watched = '.workspace-panel, .dashboard-summary, .course-card, .impact-row, fieldset, .page-heading';
 const visible = new Set<HTMLElement>();
 const measured = new Map<HTMLElement, { top: number; height: number }>();
 let dirty = true;
 let frame = 0;
 let total = 1;
-let hero: HTMLElement | null;
 let focused: HTMLElement | undefined;
 
 function queue() {
@@ -126,7 +115,6 @@ function update() {
   if (dirty) {
     dirty = false;
     total = Math.max(1, root.scrollHeight - height);
-    hero = document.querySelector('.ridgeline-hero-image');
     measured.clear();
     for (const node of visible) {
       const rect = node.getBoundingClientRect();
@@ -136,7 +124,6 @@ function update() {
   const paused = document.querySelector('input:focus,textarea:focus,select:focus,:focus-visible,dialog[open],details.workspace-menu[open],canvas:active') ||
     !window.getSelection()?.isCollapsed || Array.from(document.querySelectorAll('video')).some(video => !video.paused);
   root.style.setProperty('--read', String(clamp(y / total)));
-  hero?.style.setProperty('--depth', clamp(y / height) * 36 + 'px');
   let nearest: HTMLElement | undefined;
   let distance = Infinity;
   for (const node of visible) {
@@ -168,7 +155,6 @@ if (import.meta.hot) import.meta.hot.dispose(() => {
   root.removeEventListener('animationend', onEnd);
   reduce.removeEventListener('change', clearSweep);
   window.removeEventListener('pageswap', leaving);
-  window.removeEventListener('pagereveal', reveal);
   mutations.disconnect();
   observer.disconnect();
   resize.disconnect();

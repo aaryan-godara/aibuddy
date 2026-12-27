@@ -245,7 +245,7 @@ test('landing search opens the public catalog with custom thumbnails', async ({ 
   await page.goto('/');
   await expect(page.getByRole('link', { name: 'Verify certificate' })).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Popular courses' })).toHaveCount(0);
-  await expect(page.locator('.ridgeline-hero-strip')).toContainText('Ages 6+');
+  await expect(page.locator('.landing-hero')).not.toContainText('Ages 6+');
   await expect(page.getByRole('navigation', { name: 'Public navigation' }).getByText('Collaboration')).toHaveCount(0);
   await expect(page.locator('.landing-hero .partner-logos')).toHaveCount(0);
   await expect(page.locator('#collaboration .partner-logos img')).toHaveCount(4);
@@ -278,30 +278,157 @@ test('landing search opens the public catalog with custom thumbnails', async ({ 
   await expect(page.getByRole('link', { name: 'Verify certificate' })).toHaveCount(0);
 });
 
-test('both slim homepage strips move and respect reduced motion', async ({ page }) => {
+test('the laptop collaboration reverses without moving the hero', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  const story = page.locator('.laptop-story');
+  await expect(story).toHaveAttribute('data-laptop-pin', '');
+  const pinDistance = await story.evaluate(el => el.getBoundingClientRect().height - el.firstElementChild!.getBoundingClientRect().height);
+  expect(pinDistance).toBeCloseTo(900 * 1.7, 0);
+  const hero = page.locator('.landing-hero');
+  const image = hero.locator('.ridgeline-hero-image');
+  const original = await image.boundingBox();
+  const screen = hero.getByRole('img', { name: 'AI Buddy × IIC × IIT Kharagpur' });
+  const logos = screen.locator('img');
+  const seek = (progress: number) => page.evaluate(top => window.scrollTo({ top, behavior: 'instant' }), pinDistance * progress);
+  await expect(screen).toHaveCSS('opacity', '0');
+  await seek(.30);
+  await expect(logos.nth(0)).toHaveCSS('opacity', '1');
+  await expect(logos.nth(1)).toHaveCSS('opacity', '0');
+  await seek(.60);
+  await expect(logos.nth(1)).toHaveCSS('opacity', '1');
+  await expect(logos.nth(2)).toHaveCSS('opacity', '0');
+  await seek(.94);
+  await expect(logos.nth(2)).toHaveCSS('opacity', '1');
+  expect(await image.boundingBox()).toEqual(original);
+  await seek(.30);
+  await expect(logos.nth(1)).toHaveCSS('opacity', '0');
+  await seek(0);
+  await expect(screen).toHaveCSS('opacity', '0');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(story).not.toHaveAttribute('data-laptop-pin', '');
+  await expect(logos.nth(2)).toHaveCSS('opacity', '1');
+});
+
+test('the hero and projects marquees follow scrolling and respect reduced motion', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/');
-  const slogan = page.locator('.strip-track');
-  const verbs = page.locator('.verb-track');
-  for (const track of [slogan, verbs]) {
-    const start = await track.evaluate(element => getComputedStyle(element).transform);
-    await expect.poll(() => track.evaluate(element => getComputedStyle(element).transform)).not.toBe(start);
-  }
-  const background = await slogan.locator('..').evaluate(element => getComputedStyle(element).backgroundColor);
-  await expect(verbs.locator('..')).toHaveCSS('background-color', background);
-  for (const track of [slogan, verbs]) {
+  const marquee = page.locator('.project-marquee--hero .project-marquee-track');
+  const projects = page.locator('.project-marquee--editorial .project-marquee-track');
+  for (const track of [marquee, projects]) {
     expect(await track.locator('..').evaluate(element => element.clientWidth)).toBe(1440);
   }
+  await expect(marquee.locator('..')).toHaveCSS('background-color', 'rgb(10, 10, 10)');
+  await expect(projects.locator('..')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(marquee.locator('.project-marquee-group').first().locator('span')).toHaveText([
+    'Pick a project ✦', 'Build with a mentor ✦', 'Show what you made ✦', 'Present it ✦', 'Lead with it ✦',
+  ]);
+  await expect(projects.locator('.project-marquee-group').first().locator('span')).toHaveText([
+    'Discover AI', 'Create with AI', 'Lead with AI', 'Explore AI Careers', 'Build Your Portfolio',
+  ]);
+  await expect(projects.locator('.project-marquee-group').first().locator('svg')).toHaveCount(5);
+  await page.evaluate(() => document.fonts.ready);
+  const widths = await Promise.all([marquee, projects].map(track => track.locator('.project-marquee-group').first()
+    .evaluate(group => group.getBoundingClientRect().width)));
+  const scrollTo = async (y: number) => {
+    await page.evaluate(top => window.scrollTo({ top, behavior: 'instant' }), y);
+    for (const [index, track] of [marquee, projects].entries()) {
+      await expect.poll(() => track.evaluate(element => new DOMMatrixReadOnly(getComputedStyle(element).transform).m41))
+        .toBeCloseTo(-(y * .55 % widths[index]), 1);
+    }
+  };
+  await scrollTo(240);
+  await scrollTo(120);
+  for (const width of widths) {
+    await scrollTo(Math.floor(width / .55));
+    await scrollTo(Math.floor(width / .55) + 2);
+  }
+  await page.reload();
+  await scrollTo(240);
+  await expect(marquee).toHaveCSS('animation-name', 'none');
   const dot = page.locator('.ridgeline-route .route-accent');
   await page.locator('.ridgeline-route').scrollIntoViewIfNeeded();
   const position = () => dot.evaluate(element => element.getBoundingClientRect().x);
   const start = await position();
   await expect.poll(position).not.toBe(start);
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await expect(slogan).toHaveCSS('animation-name', 'none');
-  await expect(verbs).toHaveCSS('animation-name', 'none');
+  await expect(marquee).toHaveCSS('transform', 'none');
+  await expect(marquee.locator('.project-marquee-group:visible')).toHaveCount(1);
+  await expect(projects).toHaveCSS('transform', 'none');
+  await expect(projects.locator('.project-marquee-group:visible')).toHaveCount(1);
   await expect(dot).toBeHidden();
+});
+
+test('curriculum rolls finish at rest, survive fast scrolling, and support manual disclosure', async ({ page }) => {
+  await page.setViewportSize({ width: 1080, height: 760 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready);
+  const list = page.locator('.curriculum-list');
+  const rows = list.locator('.curriculum-row');
+  const toggles = list.getByRole('button');
+  const first = rows.first();
+  await expect(first).toHaveAttribute('data-roll', 'waiting');
+  const stopped = await first.evaluate(async row => {
+    const summary = row.querySelector('.curriculum-summary')!.getBoundingClientRect();
+    const start = Math.ceil(scrollY + summary.top - innerHeight + summary.height * .38);
+    window.scrollTo({ top: start, behavior: 'instant' });
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    return row.getBoundingClientRect().top;
+  });
+  await expect(first).toHaveAttribute('data-roll', 'settled');
+  await expect(toggles.first()).toHaveAttribute('aria-expanded', 'true');
+  expect(Math.abs(await first.evaluate(row => row.getBoundingClientRect().top) - stopped)).toBeLessThan(3);
+  const stopAt = await page.evaluate(() => scrollY);
+  await expect(rows.locator('.curriculum-number .visually-hidden')).toHaveText(['38.', '03.', '04.', '03.']);
+  const schoolBars = await first.locator('.curriculum-segment').evaluateAll(bars => bars.map(bar => (bar as HTMLElement).offsetWidth));
+  expect(schoolBars[1] / schoolBars[0]).toBeCloseTo(16 / 10, 1);
+  expect(schoolBars[2] / schoolBars[0]).toBeCloseTo(12 / 10, 1);
+
+  await list.evaluate(element => window.scrollTo({ top: scrollY + element.getBoundingClientRect().bottom + 90, behavior: 'instant' }));
+  await expect(list.locator('[data-roll=settled]')).toHaveCount(4);
+  await page.evaluate(top => window.scrollTo({ top, behavior: 'instant' }), stopAt);
+  await expect(first).toHaveAttribute('data-roll', 'settled');
+  for (const [index, digits] of ['38', '03', '04', '03'].entries()) {
+    const number = await rows.nth(index).locator('.curriculum-digit-track').evaluateAll(tracks => tracks.map(track => ({
+      offset: new DOMMatrixReadOnly(getComputedStyle(track).transform).m42,
+      step: track.getBoundingClientRect().height / track.children.length,
+    })));
+    number.forEach(({ offset, step }, digit) => expect(offset).toBeCloseTo(-step * Number(digits[digit]), 1));
+  }
+
+  await toggles.nth(1).focus();
+  await page.keyboard.press('Enter');
+  await expect(toggles.nth(1)).toHaveAttribute('aria-expanded', 'true');
+  await page.evaluate(top => window.scrollTo({ top: top + 200, behavior: 'instant' }), stopAt);
+  await expect(toggles.nth(1)).toHaveAttribute('aria-expanded', 'true');
+  for (const [index, labels] of [
+    ['10 Discover', '16 Create', '12 Lead'],
+    ['01 Basic', '02 Intermediate', '03 Advanced'],
+    ['01 Forward Deployed', '02 Generative AI', '03 Agentic AI', '04 GTM Engineering'],
+    ['01 Student', '02 Teacher', '03 Admin'],
+  ].entries()) {
+    if (await toggles.nth(index).getAttribute('aria-expanded') === 'false') await toggles.nth(index).click();
+    await expect(toggles.nth(index)).toHaveAttribute('aria-expanded', 'true');
+    await expect(list.locator('button[aria-expanded=true]')).toHaveCount(1);
+    await expect(rows.nth(index).locator('.curriculum-detail-content li')).toHaveText(labels);
+  }
+
+  await toggles.last().click();
+  await expect(list.locator('button[aria-expanded=true]')).toHaveCount(0);
+  await expect(list.locator('[data-roll=settled]')).toHaveCount(4);
+  await first.evaluate(row => window.scrollTo({
+    top: scrollY + row.getBoundingClientRect().top - innerHeight / 2, behavior: 'instant',
+  }));
+  await expect(first).toBeInViewport({ ratio: .24 });
+  await page.reload();
+  await expect(first).toBeInViewport({ ratio: .24 });
+  await expect(first).toHaveAttribute('data-roll', 'settled');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(list.locator('[data-roll=settled]')).toHaveCount(4);
+  await page.getByRole('link', { name: 'Sign in to the LMS' }).click();
+  await expect(page).toHaveURL(/\/login$/);
 });
 
 test('only the hovered or keyboard-focused path has the Discover highlight', async ({ page }) => {
@@ -327,7 +454,7 @@ test('age pathways use the existing catalog filters and respect reduced motion',
   await page.route(url => url.pathname === '/api/v1/courses', route => route.fulfill({ json: [] }));
   await page.goto('/');
   await expect(page.locator('#landing-title')).toHaveCSS('animation-name', 'none');
-  await page.getByRole('link', { name: 'Find your level' }).click();
+  await page.getByRole('navigation', { name: 'Public navigation' }).getByRole('link', { name: 'Paths' }).click();
   await expect(page).toHaveURL(/#learning-paths$/);
   const school = page.getByRole('region', { name: 'School', exact: true });
   const college = page.getByRole('region', { name: 'College', exact: true });
@@ -372,19 +499,23 @@ test('the showcase exposes its partnership, interactive preview, FAQs and real s
   await chart.getByRole('button', { name: 'Attendance' }).click();
   await expect(chart.getByRole('button', { name: 'Attendance' })).toHaveAttribute('aria-pressed', 'true');
   await expect(chart.getByRole('list', { name: 'Share of marked sessions attended each week' })).toContainText('Week 5: 100%');
-  const faq = page.getByRole('region', { name: 'Before you begin' });
-  const question = faq.getByText('What if I miss a live class?');
-  await expect(faq.getByText('Look in your course workspace', { exact: false })).toBeVisible();
+  const faq = page.getByRole('region', { name: 'Before you begin.' });
+  const firstAnswer = faq.getByText('Start with Discover.', { exact: false });
+  const question = faq.locator('summary').filter({ hasText: 'Where do I access my classes?' });
+  const signIn = faq.getByRole('link', { name: 'Sign in to the AI Buddy LMS' });
+  await expect(firstAnswer).toBeVisible();
+  await expect(faq.locator('details')).toHaveCount(5);
   await question.focus();
   await page.keyboard.press('Enter');
-  await expect(faq.getByText('Look in your course workspace', { exact: false })).toBeHidden();
+  await expect(firstAnswer).toBeHidden();
+  await expect(signIn).toHaveAttribute('href', '/login');
+  await expect(faq.locator('details[open]')).toHaveCount(1);
   await page.keyboard.press('Enter');
-  await expect(faq.getByText('Look in your course workspace', { exact: false })).toBeVisible();
+  await expect(faq.locator('details[open]')).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Need a hand?' })).toHaveCount(0);
-  await expect(page.getByRole('navigation', { name: 'Public navigation' }).getByText('Contact')).toHaveAttribute('href', '#footer-contact');
-  await faq.getByRole('link', { name: 'Still have a question?' }).click();
-  await expect(page.getByRole('heading', { name: 'Contact Us' })).toBeVisible();
-  await expect(page).toHaveURL(/\/#footer-contact$/);
+  await expect(page.getByRole('navigation', { name: 'Public navigation' }).getByText('Contact')).toHaveAttribute('href', '/contact');
+  await faq.getByRole('link', { name: 'Back to the tracks' }).click();
+  await expect(page).toHaveURL(/\/#abx-tracks$/);
 });
 
 test('public enrollment opens sign-in and resumes that course afterwards', async ({ page }) => {

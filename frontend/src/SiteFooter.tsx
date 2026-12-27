@@ -49,7 +49,7 @@ export function SiteFooter({ path }: { path: string }) {
         <section id="footer-contact" aria-labelledby="footer-contact-title">
           <h2 id="footer-contact-title">Contact Us</h2>
           <p><a href="/login">Sign in for course help</a> or use <a href="/teacher/support">Teacher support</a>.</p>
-          <p>For account or enrollment help, contact your AI Buddy administrator.</p>
+          <p><a href="/contact">Contact AI Buddy</a> for account or enrollment help.</p>
         </section>
       </div>
       <div className="site-footer-bottom"><small>© {new Date().getFullYear()} AI Buddy</small>

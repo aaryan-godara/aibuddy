@@ -1,0 +1,200 @@
+@font-face {
+  font-family: 'Fraunces Curriculum';
+  src: url('../assets/fonts/fraunces-curriculum-italic.woff') format('woff');
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+}
+
+.program-editorial {
+  --program-unit: clamp(.8px, .092593vw, 1.25px);
+  --program-red: var(--ridge-crimson);
+  --program-accent: color-mix(in srgb, var(--program-red) 58%, #fafafa);
+  --program-muted: #bbb9bc;
+  --program-label: #cbc9cc;
+  --program-rule: #323232;
+  --program-serif: 'Fraunces Curriculum', var(--ridge-editorial);
+  color: #fafafa;
+  background: #0a0a0a;
+  font-family: var(--ridge-body);
+}
+.program-shell { width: min(81.4815%, 1100px); margin-inline: auto; }
+.program-editorial .program-label {
+  display: flex; align-items: center; gap: calc(10 * var(--program-unit));
+  color: var(--program-label); font: 400 max(10px, calc(12 * var(--program-unit)))/1.2 var(--ridge-mono);
+  letter-spacing: calc(1.8 * var(--program-unit)); text-transform: uppercase;
+}
+.program-label::before { content: ''; width: calc(23 * var(--program-unit)); height: 1px; background: var(--program-red); }
+.program-editorial .program-heading {
+  margin-top: calc(16 * var(--program-unit));
+  font: 700 calc(49 * var(--program-unit))/.99 var(--ridge-body);
+  letter-spacing: calc(-2.85 * var(--program-unit)); -webkit-text-stroke: calc(.8 * var(--program-unit));
+}
+.program-editorial .program-heading em, .curriculum-heading em {
+  color: var(--program-accent); font: italic 400 1.04em/.95 var(--program-serif);
+  letter-spacing: -.055em; -webkit-text-stroke: 0;
+}
+.program-structure-intro > p:not(.program-label), .curriculum-copy p {
+  color: var(--program-muted); font-weight: 400; letter-spacing: -.015em;
+}
+
+.program-editorial .project-marquee--editorial {
+  width: 100%; min-height: 44px; padding-block: 0;
+  border-color: #e7e7e7; color: #080808;
+  font: 700 clamp(22px, 1.65vw, 24px)/1 var(--ridge-body);
+  letter-spacing: -.65px; -webkit-text-stroke: .45px;
+}
+.project-marquee--editorial .project-marquee-group { align-items: center; }
+.program-editorial .project-marquee--editorial .project-marquee-group > span { display: inline-flex; align-items: center; padding-inline-end: 0; }
+.program-editorial .project-marquee--editorial .outline { color: #fff; -webkit-text-stroke: 1px #98969a; }
+.project-marquee--editorial svg {
+  flex: none; width: 16px; height: 16px; margin-inline: 18px; fill: var(--program-red);
+}
+@media (prefers-reduced-motion: reduce) {
+  .program-editorial .project-marquee--editorial { padding-block: .6rem; }
+}
+
+.program-structure { padding-block-start: calc(46 * var(--program-unit)); }
+.program-structure-intro { min-height: calc(232 * var(--program-unit)); }
+.program-editorial .program-structure-intro .program-heading { margin-block: calc(15 * var(--program-unit)); line-height: 1; }
+.program-structure-intro > p:not(.program-label) { max-width: calc(510 * var(--program-unit)); font-size: max(13px, calc(14 * var(--program-unit))); line-height: 1.55; }
+.curriculum-list {
+  --curriculum-number-column: 24.4318%;
+  --curriculum-digit-height: calc(90 * var(--program-unit));
+  --curriculum-digit-width: calc(41 * var(--program-unit));
+  --curriculum-expansion: calc(76 * var(--program-unit));
+  overflow-anchor: none;
+}
+.curriculum-list::after { content: ''; display: block; height: 1px; background: var(--program-rule); }
+.curriculum-row { position: relative; display: flow-root; overflow: clip; }
+.program-editorial #abx-portals { scroll-margin-top: 110px; }
+.curriculum-rule {
+  position: absolute; inset: 0 0 auto; height: 1px; background: var(--program-rule);
+  transform-origin: left; transition: transform .36s ease-out;
+}
+.curriculum-summary {
+  position: relative; display: grid; align-items: center;
+  grid-template-columns: var(--curriculum-number-column) minmax(0, 1fr) max-content calc(27 * var(--program-unit));
+  min-height: calc(92 * var(--program-unit));
+  opacity: .84; transition: opacity .35s ease;
+}
+.curriculum-summary:has(:focus-visible) {
+  opacity: 1; outline: 1px solid var(--program-accent); outline-offset: -2px;
+}
+.curriculum-row[data-expanded='true'] .curriculum-summary { opacity: 1; }
+.curriculum-number { transition: opacity .34s ease-out; }
+.curriculum-digits {
+  display: flex; align-items: center; height: var(--curriculum-digit-height); overflow: hidden;
+  font: 700 calc(67 * var(--program-unit))/1 var(--ridge-body); letter-spacing: -.08em;
+  font-variant-numeric: tabular-nums; -webkit-text-stroke: calc(1.8 * var(--program-unit));
+  mask-image: linear-gradient(transparent, #000 16%, #000 84%, transparent);
+}
+.curriculum-digit { width: var(--curriculum-digit-width); height: var(--curriculum-digit-height); flex: none; text-align: center; }
+.curriculum-digit-track {
+  display: grid; grid-auto-rows: var(--curriculum-digit-height); align-items: center;
+  transform: translateY(calc(-1 * var(--curriculum-digit-height) * var(--digit-value)));
+}
+.curriculum-period {
+  width: calc(13 * var(--program-unit)); aspect-ratio: 1; flex: none; border-radius: 50%;
+  margin: calc(34 * var(--program-unit)) 0 0 calc(9 * var(--program-unit));
+  background: var(--program-red); transition: transform .16s ease-out;
+}
+.curriculum-copy {
+  position: relative; z-index: 2; pointer-events: none;
+  min-width: 0; transition: transform .38s ease-out, opacity .34s ease-out;
+}
+.program-editorial .curriculum-heading h3 {
+  display: inline; font: 700 calc(26 * var(--program-unit))/1.15 var(--ridge-body);
+  letter-spacing: calc(-1.2 * var(--program-unit)); -webkit-text-stroke: calc(.35 * var(--program-unit));
+}
+.curriculum-copy p { margin-top: calc(7 * var(--program-unit)); font-size: max(12px, calc(13.25 * var(--program-unit))); line-height: 1.42; }
+.curriculum-login {
+  pointer-events: auto; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
+  margin-inline-start: calc(12 * var(--program-unit)); color: var(--program-accent);
+  font-size: max(12px, calc(13 * var(--program-unit))); font-weight: 400; letter-spacing: -.2px; white-space: nowrap;
+}
+.curriculum-login svg { width: calc(12 * var(--program-unit)); height: calc(12 * var(--program-unit)); }
+.curriculum-login:hover { color: #fafafa; }
+.curriculum-tag {
+  color: var(--program-label); transition: opacity .34s ease-out .04s;
+  font: 400 max(9px, calc(10 * var(--program-unit)))/1.25 var(--ridge-mono);
+  letter-spacing: calc(1.4 * var(--program-unit)); text-transform: uppercase;
+}
+.curriculum-toggle {
+  padding: 0; border: 0; background: transparent; justify-self: end; cursor: pointer;
+  color: var(--program-accent); transition: opacity .34s ease-out .06s;
+  font: 400 calc(22 * var(--program-unit))/1 var(--ridge-body);
+}
+.curriculum-toggle::after { content: ''; position: absolute; z-index: 1; inset: 0; }
+.curriculum-summary .curriculum-toggle:hover { background: transparent; }
+.curriculum-toggle:focus-visible { outline: none; }
+.curriculum-toggle span { display: block; transition: transform .38s ease; }
+.curriculum-row[data-expanded='true'] .curriculum-toggle span { transform: rotate(45deg); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .curriculum-row[data-roll='waiting'] .curriculum-rule { transform: scaleX(0); }
+  .curriculum-row[data-roll='waiting'] .curriculum-summary:not(:focus-within) :is(.curriculum-number, .curriculum-copy, .curriculum-tag, .curriculum-toggle) { opacity: 0; }
+  .curriculum-row[data-roll='waiting'] .curriculum-summary:not(:focus-within) .curriculum-copy { transform: translateY(calc(40 * var(--program-unit))); }
+  .curriculum-row:is([data-roll='waiting'], [data-roll='rolling']) .curriculum-period { transform: scale(0); }
+  .curriculum-row[data-roll='rolling'] .curriculum-digit-track { animation: curriculum-digit-roll .55s cubic-bezier(.22, .7, .35, 1) both; }
+  .curriculum-row[data-roll='rolling'] .curriculum-digit:nth-child(2) > .curriculum-digit-track { animation-duration: .62s; animation-delay: .04s; }
+  @keyframes curriculum-digit-roll {
+    from { transform: translateY(0); }
+    to { transform: translateY(calc(-1 * var(--curriculum-digit-height) * var(--digit-value))); }
+  }
+}
+
+.curriculum-detail {
+  height: 0; overflow: clip; transition: height .38s cubic-bezier(.22, 1, .36, 1);
+  margin-block: calc(-7 * var(--program-unit)) calc(7 * var(--program-unit));
+}
+.curriculum-detail-content {
+  box-sizing: border-box; display: flex; gap: calc(14 * var(--program-unit));
+  min-height: calc(76 * var(--program-unit)); margin: 0;
+  padding: 0 calc(5 * var(--program-unit)) .55rem var(--curriculum-number-column);
+  list-style: none; color: #eee; font-size: max(11px, calc(13 * var(--program-unit))); letter-spacing: -.015em;
+  opacity: 0; transform: translateY(8px); transition: transform .35s ease-out, opacity .32s ease-out;
+}
+.curriculum-row[data-expanded='true'] .curriculum-detail { height: var(--curriculum-expansion); }
+.curriculum-row[data-expanded='true'] .curriculum-detail-content { opacity: 1; transform: translateY(0); transition-delay: .045s; }
+.curriculum-detail-content li { flex: var(--segment-weight) 1 0; min-width: 0; }
+.curriculum-segment {
+  display: block; height: calc(3 * var(--program-unit)); margin: calc(7 * var(--program-unit)) 0 calc(10 * var(--program-unit));
+  background: var(--program-accent); transform-origin: left; transform: scaleX(0);
+  transition: transform .35s cubic-bezier(.22, 1, .36, 1);
+}
+.curriculum-detail-content li:nth-child(2) .curriculum-segment { --segment-delay: .06s; background: color-mix(in srgb, var(--program-red) 72%, #fafafa); }
+.curriculum-detail-content li:nth-child(3) .curriculum-segment { --segment-delay: .12s; background: color-mix(in srgb, var(--program-red) 86%, #fafafa); }
+.curriculum-detail-content li:nth-child(4) .curriculum-segment { --segment-delay: .18s; background: var(--program-red); }
+.curriculum-row[data-expanded='true'] .curriculum-segment { transform: scaleX(1); transition-delay: var(--segment-delay, 0s); }
+.curriculum-step-number { margin-inline-end: calc(6 * var(--program-unit)); color: var(--program-label); font: 400 max(9px, calc(11 * var(--program-unit)))/1 var(--ridge-mono); }
+
+@media (max-width: 1000px) {
+  .program-editorial .project-marquee--editorial { min-height: 40px; font-size: 20px; }
+}
+@media (max-width: 760px) {
+  .program-shell { width: calc(100% - 2rem); }
+  .program-editorial .project-marquee--editorial { min-height: 38px; font-size: 18px; }
+  .project-marquee--editorial svg { margin-inline: 16px; }
+  .program-editorial .program-heading { font-size: clamp(1.8rem, 8.8vw, 2.45rem); letter-spacing: -.06em; }
+  .program-structure-intro { min-height: 0; padding-bottom: 2rem; }
+  .curriculum-list {
+    --curriculum-number-column: clamp(4.4rem, 19vw, 5rem);
+    --curriculum-digit-width: 27px;
+    --curriculum-digit-height: 68px;
+  }
+  .curriculum-summary {
+    grid-template-columns: var(--curriculum-number-column) minmax(0, 1fr) 1.25rem;
+    grid-template-rows: auto auto; column-gap: .5rem; row-gap: .35rem; padding-block: .75rem;
+  }
+  .curriculum-number { grid-column: 1; grid-row: 1 / 3; }
+  .curriculum-digits { font-size: clamp(2.45rem, 10.8vw, 3.35rem); -webkit-text-stroke: 1px; }
+  .curriculum-period { margin-top: 24px; margin-inline-start: 5px; }
+  .curriculum-copy { grid-column: 2; grid-row: 1; }
+  .curriculum-tag { grid-column: 2; grid-row: 2; }
+  .curriculum-toggle { grid-column: 3; grid-row: 1 / 3; }
+  .curriculum-login { margin: .35rem 0 0 .45rem; }
+  .curriculum-detail { margin-block: 0; }
+  .curriculum-detail-content { padding-inline-start: calc(var(--curriculum-number-column) + .5rem); }
+  .curriculum-detail-content[data-segments='4'] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: .5rem; }
+}

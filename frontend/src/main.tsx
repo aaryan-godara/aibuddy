@@ -1,4 +1,5 @@
 import { StrictMode, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { checkReadiness } from './readiness';
 import { IdentityPage } from './identity/IdentityPages';
@@ -7,6 +8,7 @@ import { PublicCourses } from './courses/CoursePages';
 import { PublicCertificate } from './courses/AcademicPages';
 import { PublicMaintenanceNotice } from './courses/MaintenancePages';
 import { SiteFooter } from './SiteFooter';
+import { ContactPage } from './ContactPage';
 import '@fontsource-variable/inter';
 import './style.css';
 import './courses/workspace.css';
@@ -48,16 +50,21 @@ const root = document.getElementById('root');
 if (!root) throw new Error('Missing application root');
 
 const path = location.pathname.replace(/\/$/, '') || '/';
-const footerAnchor = path === '/about' ? 'footer-about' : path === '/contact' ? 'footer-contact' : undefined;
 const publicCourses = path === '/' || /^\/courses(?:\/\d+)?$/.test(path);
 const workspaceRoute = /^\/(student|teacher|admin)(?:\/|$)/.test(path)
   || path === '/account/security' || path === '/account/profile' || path === '/notifications' || path === '/maintenance';
-if (footerAnchor) {
-  location.replace('/#' + footerAnchor);
-} else createRoot(root).render(<StrictMode>
-  {!workspaceRoute && path !== '/health' && <PublicMaintenanceNotice />}
-  {path === '/health' ? <Foundation /> : publicCourses ? <PublicCourses path={path} />
-    : path === '/certificates/verify' ? <PublicCertificate />
-    : workspaceRoute ? <Workspace path={path} /> : <IdentityPage path={path} />}
-  <SiteFooter path={path} />
-</StrictMode>);
+if (path === '/about') {
+  location.replace('/#footer-about');
+} else {
+  if (path === '/contact') document.title = 'Contact Us | AI Buddy';
+  const app = createRoot(root);
+  // Commit the destination DOM before the browser captures its navigation snapshot.
+  flushSync(() => app.render(<StrictMode>
+    {!workspaceRoute && path !== '/health' && <PublicMaintenanceNotice />}
+    {path === '/health' ? <Foundation /> : publicCourses ? <PublicCourses path={path} />
+      : path === '/contact' ? <ContactPage />
+      : path === '/certificates/verify' ? <PublicCertificate />
+      : workspaceRoute ? <Workspace path={path} /> : <IdentityPage path={path} />}
+    <SiteFooter path={path} />
+  </StrictMode>));
+}

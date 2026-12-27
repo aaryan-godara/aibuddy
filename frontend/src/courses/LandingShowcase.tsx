@@ -1,26 +1,22 @@
 import fibre from '../assets/ridgeline-fibre.jpg';
 import rings from '../assets/ridgeline-rings.jpg';
 import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { useScrollSteps } from './useScrollSteps';
-import { ArrowDown, ArrowRight, BookOpen, Video, Sparkles, MessagesSquare, Clapperboard, GraduationCap, Plus } from 'lucide-react';
+import { LaptopCollaboration } from './LaptopCollaboration';
+import { ArrowDown, ArrowRight, ArrowUp, ArrowUpRight, BookOpen, Video, Sparkles, MessagesSquare, Clapperboard } from 'lucide-react';
 import heroArt from '../assets/ridgeline-summit.jpg';
 import studyArt from '../assets/ridgeline-study.jpg';
 import trailArt from '../assets/ridgeline-trail.jpg';
 
-export function ImpactHero() {
-  return <section className="landing-hero" aria-labelledby="landing-title">
-    <img className="ridgeline-hero-image" src={heroArt} alt="" fetchPriority="high" width="1688" height="768" />
+export function ImpactHero({ children }: { children: ReactNode }) {
+  return <LaptopCollaboration image={heroArt} following={children}>
     <div className="landing-shell landing-hero-content">
       <p className="landing-kicker">AI &amp; coding / School and college</p>
       <h1 id="landing-title">Find your path in AI.</h1>
-      <p className="landing-hero-description">Learn live, return to recordings and track your progress as you go.</p>
       <a className="landing-button" href="/courses">Explore courses <ArrowRight size={19} aria-hidden="true" /></a>
     </div>
-    <div className="ridgeline-hero-strip"><div className="landing-shell">
-      <p><GraduationCap size={21} aria-hidden="true" /> <strong>Four learning levels</strong><span>Ages 6+</span></p>
-      <a href="#learning-paths">Find your level <ArrowDown size={20} aria-hidden="true" /></a>
-    </div></div>
-  </section>;
+  </LaptopCollaboration>;
 }
 
 const tour = [
@@ -160,33 +156,46 @@ export function LearningProgress() {
 }
 
 const questions = [
-  { title: 'How do I choose between School and College courses?', answer: <>School courses offer Basic, Intermediate, and Advanced levels. College courses are listed separately. The suggested ages are a starting point, not an enrollment requirement.</> },
-  { title: 'Do I need coding experience to get started?', answer: <>Start with the Basic pathway if coding is new to you. Check the <a href="/courses">course description</a> for prerequisites before enrolling.</> },
-  { title: 'How do I enroll, and is it free?', answer: <>Create a student account, verify your email, and open a course that is accepting students. Courses marked “Free enrollment” do not require payment.</> },
-  { title: 'What if I miss a live class?', answer: <>Look in your course workspace for a recording after your teacher publishes it. You can revisit published lessons and recordings while you have access to the course.</> },
-  { title: 'Where can I see my progress and assessment results?', answer: <>Sign in and open your student dashboard or course workspace to see completed lessons, attendance, and released assessment results.</> },
-  { title: 'Does every course award a certificate?', answer: <>Certificates depend on the course’s eligibility rules and issuance. If one is issued to you, it appears in your student workspace.</> },
-  { title: 'Who can help with an account or course question?', answer: <>Use private course Messages to reach an assigned teacher. For account access, contact your institution’s AI Buddy administrator or visit <a href="/contact">Contact Us</a>.</> },
+  { title: 'Where should I start if I’m new to AI?', answer: 'Start with Discover. You can make a comic, write a prompt or build a revision quiz before moving on to apps and intelligent systems.' },
+  { title: 'How do the three school levels differ?', answer: 'Discover focuses on creative work and study skills. Create connects tools into working applications. Lead introduces agents, forecasting and intelligent systems. Choose by the kind of project you want to try.' },
+  { title: 'How do I choose a college pathway?', answer: 'Choose Forward Deployed Engineering for customer-facing projects, Generative AI for document and model work, Agentic AI for tool-using systems or GTM Engineering for business data and automation.' },
+  { title: 'Where do I access my classes?', answer: <><a href="/login">Sign in to the AI Buddy LMS</a> to view the courses, lectures and materials available to your account.</> },
+  { title: 'Where can I confirm dates, fees and availability?', answer: <>Check the <a href="/courses">current course information</a> on the AI Buddy LMS before enrolling. The outlines here describe topics and example projects.</> },
 ];
 
 export function LandingHelp() {
-  return <>
-    <section id="faq" className="landing-shell landing-faq" aria-labelledby="landing-faq-title" data-reveal>
-      <div>
-        <p className="landing-kicker">Before you start</p>
-        <h2 id="landing-faq-title">Before you begin</h2>
-        <a className="landing-text-link" href="#footer-contact">Still have a question? <ArrowRight size={18} aria-hidden="true" /></a>
+  return <section id="faq" className="landing-faq" aria-labelledby="landing-faq-title">
+      <div className="landing-faq-grid">
+        <header className="landing-faq-intro">
+          <p className="landing-faq-label">Student FAQs</p>
+          <h2 id="landing-faq-title">Before<br />you <em>begin.</em></h2>
+          <p>Find your starting point and learn how to access your classes.</p>
+          <a className="landing-faq-back" href="#abx-tracks">Back to the tracks <ArrowUp size={16} aria-hidden="true" /></a>
+        </header>
+        <div className="landing-faq-list">
+          {questions.map(({ title, answer }, index) => <details key={title} name="student-faq" open={index === 0}>
+            <summary>
+              <span className="landing-faq-number" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
+              <span>{title}</span>
+              <span className="landing-faq-plus" aria-hidden="true">+</span>
+            </summary>
+            <p>{answer}</p>
+          </details>)}
+        </div>
       </div>
-      <div className="landing-questions">
-        {questions.map(({ title, answer }, index) => <details key={title} open>
-          <summary><span aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>{title}<Plus size={19} aria-hidden="true" /></summary>
-          <p>{answer}</p>
-        </details>)}
+  </section>;
+}
+
+export function FinalCallToAction() {
+  return <section className="ridgeline-final" aria-labelledby="landing-final-title">
+    <div className="ridgeline-final-inner">
+      <p className="ridgeline-final-label">Ready when you are</p>
+      <h2 id="landing-final-title">Learn AI.<br /><span>Create</span> <em>Impact.</em></h2>
+      <p className="ridgeline-final-description">Pick your track, choose your level, and open the LMS to access your classes, recordings and course materials.</p>
+      <div className="ridgeline-final-actions">
+        <a className="landing-button" href="/login">Open AI Buddy LMS <ArrowUpRight size={16} aria-hidden="true" /></a>
+        <a className="landing-button ridgeline-final-outline" href="#abx-tracks">Pick your track <ArrowRight size={16} aria-hidden="true" /></a>
       </div>
-    </section>
-    <section className="ridgeline-final" data-reveal><div className="landing-shell">
-      <h2>Your next step starts here.</h2>
-      <a className="landing-button" href="/courses">Explore all courses <ArrowRight size={18} aria-hidden="true" /></a>
-    </div></section>
-  </>;
+    </div>
+  </section>;
 }

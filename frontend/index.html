@@ -8,6 +8,25 @@
     <link rel="icon" type="image/png" href="/src/assets/ai-buddy-logo-transparent.png" />
     <style>@view-transition { navigation: auto; }</style>
     <script>
+      // Register before the first paint, even when the application bundle is still loading.
+      addEventListener('pagereveal', event => {
+        const transition = event.viewTransition;
+        let direction;
+        try {
+          direction = sessionStorage.getItem('ridge-navigation');
+          sessionStorage.removeItem('ridge-navigation');
+        } catch { /* The destination can render normally without animation. */ }
+        if (!transition) return;
+        if (!direction || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          transition.skipTransition();
+          return;
+        }
+        const classes = document.documentElement.classList;
+        classes.toggle('reverse', direction === 'back');
+        classes.add('sweep', 'document-sweep');
+        const cleanup = () => classes.remove('sweep', 'reverse', 'document-sweep');
+        transition.finished.then(cleanup, cleanup);
+      });
       if (location.pathname === '/login') {
         const localLogin = ['localhost', '127.0.0.1'].includes(location.hostname) && !location.search;
         document.querySelector('meta[name="referrer"]').content =
